@@ -5,8 +5,6 @@ import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import Groq from "groq-sdk";
 
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-
 interface ParsedCriterion {
   type: "INCLUSION" | "EXCLUSION";
   category: string;
@@ -50,6 +48,7 @@ Example output:
   {"type":"EXCLUSION","category":"DIAGNOSIS","rawText":"Prior diagnosis of hepatic failure","structured":{"field":"diagnosis","operator":"CONTAINS","value":"hepatic failure"},"isParsed":true}
 ]`;
 
+    const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
     let criteria: ParsedCriterion[] = [];
     try {
       const response = await groq.chat.completions.create({
