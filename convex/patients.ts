@@ -280,3 +280,122 @@ export const createInternal = internalMutation({
     return await ctx.db.insert("patients", args);
   },
 });
+
+// ─── Batch create with smart deduplication ──────────────────────────────────────
+// - If patientCode exists AND same patient (matching demographics) → update
+// - If patientCode exists BUT different patient → generate new unique code
+
+export const batchCreateWithDedup = mutation({
+  args: {
+    patients: v.array(
+      v.object({
+        patientCode: v.string(),
+        demographics: v.object({
+          age: v.number(),
+          sex: v.string(),
+          ethnicity: v.optional(v.string()),
+        }),
+        conditions: v.array(
+          v.object({ code: v.string(), name: v.string(), status: v.string() })
+        ),
+        medications: v.array(
+          v.object({
+            name: v.string(),
+            dosage: v.optional(v.string()),
+            frequency: v.optional(v.string()),
+          })
+        ),
+        labResults: v.array(
+          v.object({
+            test: v.string(),
+            value: v.number(),
+            unit: v.string(),
+            date: v.optional(v.string()),
+            refMin: v.optional(v.number()),
+            refMax: v.optional(v.number()),
+          })
+        ),
+        vitalSigns: v.optional(
+          v.array(v.object({ type: v.string(), value: v.number(), unit: v.string() }))
+        ),
+        allergies: v.optional(v.array(v.string())),
+        smokingStatus: v.optional(v.string()),
+        location: v.object({
+          city: v.string(),
+          state: v.string(),
+          country: v.string(),
+          lat: v.optional(v.number()),
+          lng: v.optional(v.number()),
+        }),
+      })
+    ),
+  },
+  returns: v.object({
+    created: v.number(),
+    updated: v.number(),
+    renamed: v.number(),
+    results: v.array(
+      v.object({
+        originalCode: v.string(),
+        finalCode: v.string(),
+        action: v.union(v.literal("created"), v.literal("updated"), v.literal("renamed")),
+      })
+    ),
+  }),
+  handler: async (ctx, args) => {
+    let created = 0;
+    let updated = 0;
+    let renamed = 0;
+    const results: Array<{
+      originalCode: string;
+      finalCode: string;
+      action: "created" | "updated" | "renamed";
+    }> = [];
+
+    for (const patient of args.patients) {
+      const existing = await ctx.db
+        .query("patients")
+        .withIndex("by_patientCode", (q) => q.eq("patientCode", patient.patientCode))
+        .unique();
+
+      if (!existing) {
+        // No duplicate - create new
+        await ctx.db.insert("patients", patient);
+        created++;
+        results.push({ originalCode: patient.patientCode, finalCode: patient.patientCode, action: "created" });
+        continue;
+      }
+
+      // Check if it's the same patient (matching age and sex)
+      const isSamePatient =
+        existing.demographics.age === patient.demographics.age &&
+        existing.demographics.sex.toLowerCase() === patient.demographics.sex.toLowerCase();
+
+      if (isSamePatient) {
+        // Same patient - update with new data
+        await ctx.db.patch(existing._id, patient);
+        updated++;
+        results.push({ originalCode: patient.patientCode, finalCode: patient.patientCode, action: "updated" });
+      } else {
+        // Different patient with same code - generate new unique code
+        let newCode = patient.patientCode;
+        let suffix = 2;
+        let conflict = true;
+        while (conflict) {
+          newCode = `${patient.patientCode}-${suffix}`;
+          const checkConflict = await ctx.db
+            .query("patients")
+            .withIndex("by_patientCode", (q) => q.eq("patientCode", newCode))
+            .unique();
+          if (!checkConflict) conflict = false;
+          suffix++;
+        }
+        await ctx.db.insert("patients", { ...patient, patientCode: newCode });
+        renamed++;
+        results.push({ originalCode: patient.patientCode, finalCode: newCode, action: "renamed" });
+      }
+    }
+
+    return { created, updated, renamed, results };
+  },
+});

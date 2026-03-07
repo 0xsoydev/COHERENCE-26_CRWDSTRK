@@ -39,7 +39,7 @@ export function Footer() {
           <h3 className="text-[1.5rem] font-black text-white leading-snug mb-1">
             Ready to run your first match?
           </h3>
-          <p className="text-white/35 text-[0.82rem]">
+          <p className="text-white/60 text-[0.82rem]">
             No setup. No integration. Just a CSV and 30 seconds.
           </p>
         </div>
@@ -74,7 +74,7 @@ export function Footer() {
             </svg>
             <span className="text-white font-black text-[1rem] tracking-tight">TrialIQ</span>
           </div>
-          <p className="text-white/30 text-[0.78rem] leading-relaxed max-w-[220px]">
+          <p className="text-white/60 text-[0.78rem] leading-relaxed max-w-[220px]">
             AI-powered clinical trial matching. Built for researchers, coordinators, and the patients they serve.
           </p>
           {/* socials */}
@@ -86,7 +86,7 @@ export function Footer() {
                 aria-label={label}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-8 h-8 rounded-lg border border-white/10 flex items-center justify-center text-white/30 hover:text-white hover:border-white/30 transition-all"
+                className="w-8 h-8 rounded-lg border border-white/10 flex items-center justify-center text-white/60 hover:text-white hover:border-white/30 transition-all"
               >
                 <Icon className="w-3.5 h-3.5" />
               </Link>
@@ -96,7 +96,7 @@ export function Footer() {
 
         {/* nav links */}
         <div>
-          <p className="text-[0.62rem] font-semibold tracking-widest uppercase text-white/20 mb-4">
+          <p className="text-[0.62rem] font-semibold tracking-widest uppercase text-white/50 mb-4">
             Product
           </p>
           <div className="flex flex-col gap-3">
@@ -104,7 +104,7 @@ export function Footer() {
               <Link
                 key={label}
                 href={href}
-                className="text-white/40 text-[0.82rem] hover:text-white transition-colors"
+                className="text-white/70 text-[0.82rem] hover:text-white transition-colors"
               >
                 {label}
               </Link>
@@ -114,12 +114,12 @@ export function Footer() {
 
         {/* tech stack note */}
         <div>
-          <p className="text-[0.62rem] font-semibold tracking-widets uppercase text-white/20 mb-4 tracking-widest">
+          <p className="text-[0.62rem] font-semibold tracking-widest uppercase text-white/50 mb-4">
             Built with
           </p>
           <div className="flex flex-col gap-2">
             {["Next.js 15", "Groq · Llama 3.3-70B", "Convex", "ClinicalTrials.gov API", "Framer Motion", "Tailwind CSS v4"].map((item) => (
-              <span key={item} className="text-white/25 text-[0.78rem]">
+                <span key={item} className="text-white/60 text-[0.78rem]">
                 {item}
               </span>
             ))}
@@ -129,7 +129,7 @@ export function Footer() {
 
       {/* bottom bar */}
       <div className="max-w-5xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3">
-        <p className="text-white/15 text-[0.68rem]">
+        <p className="text-white/60 text-[0.68rem]">
           © 2026 TrialIQ. All rights reserved.
         </p>
         <div className="flex items-center gap-4">
@@ -137,7 +137,7 @@ export function Footer() {
             <Link
               key={label}
               href={href}
-              className="text-white/15 text-[0.68rem] hover:text-white/40 transition-colors"
+              className="text-white/60 text-[0.68rem] hover:text-white/80 transition-colors"
             >
               {label}
             </Link>

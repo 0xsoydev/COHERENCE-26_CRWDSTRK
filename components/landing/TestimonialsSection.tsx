@@ -66,7 +66,7 @@ export function TestimonialsSection() {
         transition={{ duration: 0.6 }}
       >
         <div className="w-1.5 h-1.5 rounded-full bg-white/30" />
-        <span className="text-[0.65rem] font-medium tracking-widest uppercase text-white/30">
+        <span className="text-[0.65rem] font-medium tracking-widest uppercase text-white/60">
           Testimonials
         </span>
       </motion.div>
@@ -85,14 +85,14 @@ export function TestimonialsSection() {
             <br />
             researchers
             <br />
-            <span className="text-white/25">are saying.</span>
+            <span className="text-white/60">are saying.</span>
           </motion.h2>
 
           {/* navigation dots */}
           <div className="flex items-center gap-4">
             <button
               onClick={prev}
-              className="w-9 h-9 rounded-xl border border-white/10 flex items-center justify-center text-white/40 hover:text-white hover:border-white/30 transition-all"
+              className="w-9 h-9 rounded-xl border border-white/10 flex items-center justify-center text-white/70 hover:text-white hover:border-white/30 transition-all"
               aria-label="Previous"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -113,7 +113,7 @@ export function TestimonialsSection() {
             </div>
             <button
               onClick={next}
-              className="w-9 h-9 rounded-xl border border-white/10 flex items-center justify-center text-white/40 hover:text-white hover:border-white/30 transition-all"
+              className="w-9 h-9 rounded-xl border border-white/10 flex items-center justify-center text-white/70 hover:text-white hover:border-white/30 transition-all"
               aria-label="Next"
             >
               <ChevronRight className="w-4 h-4" />
@@ -121,7 +121,7 @@ export function TestimonialsSection() {
           </div>
 
           {/* index */}
-          <p className="text-white/15 text-[0.72rem] mt-4 tabular-nums">
+          <p className="text-white/60 text-[0.72rem] mt-4 tabular-nums">
             {String(active + 1).padStart(2, "0")} / {String(testimonials.length).padStart(2, "0")}
           </p>
         </div>
@@ -158,7 +158,7 @@ export function TestimonialsSection() {
             </div>
             <div>
               <p className="text-white text-[0.82rem] font-semibold">{t.author}</p>
-              <p className="text-white/35 text-[0.72rem]">
+              <p className="text-white/60 text-[0.72rem]">
                 {t.role} · {t.org}
               </p>
             </div>

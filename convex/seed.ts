@@ -497,31 +497,15 @@ export const seedMockData = action({
     patientsCreated: v.number(),
     trialsCreated: v.number(),
   }),
-  handler: async (ctx, args) => {
-    const parseCriteria = args.parseCriteria ?? true;
+  handler: async (ctx, _args) => {
     let patientsCreated = 0;
-    let trialsCreated = 0;
 
-    // Seed patients
+    // Seed patients only — import real trials from CT.gov via Trial Explorer
     for (const p of MOCK_PATIENTS) {
       const id: string = await ctx.runMutation(internal.patients.createInternal, p);
       if (id) patientsCreated++;
     }
 
-    // Seed trials + parse criteria
-    for (const t of MOCK_TRIALS) {
-      const trialId: string = await ctx.runMutation(internal.trials.createInternal, t);
-      if (trialId) {
-        trialsCreated++;
-        if (parseCriteria && t.eligibilityText) {
-          await ctx.runAction(internal.criteriaParser.parseCriteriaForTrial, {
-            trialId: trialId as any,
-            eligibilityText: t.eligibilityText,
-          });
-        }
-      }
-    }
-
-    return { patientsCreated, trialsCreated };
+    return { patientsCreated, trialsCreated: 0 };
   },
 });

@@ -1,5 +1,6 @@
 import {
   action,
+  internalAction,
   internalMutation,
   internalQuery,
   mutation,
@@ -80,6 +81,7 @@ interface CriterionResult {
   rawText: string;
   passed: boolean;
   reason: string;
+  evalStatus: "EVALUATED" | "UNABLE_TO_EVALUATE" | "DATA_MISSING";
 }
 
 // ─── Matching Logic ───────────────────────────────────────────────────────────
@@ -95,6 +97,7 @@ function evaluateCriterion(
     rawText: criterion.rawText,
     passed: true,
     reason: "Criterion met",
+    evalStatus: "EVALUATED",
   };
 
   if (!criterion.isParsed || !criterion.structured) {
@@ -217,8 +220,9 @@ function evaluateCriterion(
     if (!labTest) {
       return {
         ...base,
-        passed: true, // Give benefit of doubt when data is missing
-        reason: `Lab data for ${field} not available — assumed eligible pending evaluation`,
+        passed: false,
+        reason: `Lab data for ${field} not available — cannot evaluate`,
+        evalStatus: "DATA_MISSING",
       };
     }
 
@@ -249,11 +253,12 @@ function evaluateCriterion(
     }
   }
 
-  // Default: assume passed for unrecognized fields
+  // Default: cannot evaluate unrecognized field type
   return {
     ...base,
-    passed: true,
-    reason: `Criterion evaluated — assumed eligible`,
+    passed: false,
+    reason: `Cannot evaluate criterion — field type '${field}' not supported`,
+    evalStatus: "DATA_MISSING",
   };
 }
 
@@ -300,9 +305,70 @@ function heuristicMatch(
 
   return {
     ...base,
-    passed: true,
-    reason: "Criterion noted — unable to fully evaluate, assumed eligible",
+    passed: false,
+    reason: "Cannot evaluate — insufficient patient data to determine eligibility",
+    evalStatus: "UNABLE_TO_EVALUATE",
   };
+}
+
+// ─── Scoring helper ───────────────────────────────────────────────────────────
+
+function scoreResults(results: CriterionResult[]): {
+  ruleScore: number;
+  status: "ELIGIBLE" | "POTENTIAL" | "INELIGIBLE";
+  metInclusions: number;
+  failedExclusions: number;
+  assumedCount: number;
+} {
+  const inclusions = results.filter((r) => r.type === "INCLUSION");
+  const exclusions = results.filter((r) => r.type === "EXCLUSION");
+
+  const metInclusions = inclusions.filter((r) => r.passed).length;
+
+  // Only count EVALUATED failures toward exclusion penalty — unevaluated criteria
+  // can't definitively exclude a patient
+  const failedExclusions = exclusions.filter(
+    (r) => !r.passed && r.evalStatus === "EVALUATED"
+  ).length;
+
+  const assumedCount = results.filter(
+    (r) => r.evalStatus !== "EVALUATED"
+  ).length;
+
+  const evaluatedInclusions = inclusions.filter(
+    (r) => r.evalStatus === "EVALUATED"
+  ).length;
+  const metEvaluatedInclusions = inclusions.filter(
+    (r) => r.passed && r.evalStatus === "EVALUATED"
+  ).length;
+
+  // Score based on evaluated criteria only.
+  // When inclusions exist but none are evaluable, use 50 (neutral → POTENTIAL)
+  // rather than 0 (which would make every unevaluated trial INELIGIBLE).
+  const inclusionScore =
+    evaluatedInclusions > 0
+      ? (metEvaluatedInclusions / evaluatedInclusions) * 100
+      : inclusions.length > 0
+      ? 50
+      : 100;
+
+  const exclusionPenalty = failedExclusions * 25;
+  const ruleScore = Math.max(0, inclusionScore - exclusionPenalty);
+
+  let status: "ELIGIBLE" | "POTENTIAL" | "INELIGIBLE";
+  if (failedExclusions > 0) {
+    status = "INELIGIBLE";
+  } else if (ruleScore >= 75 && assumedCount === 0) {
+    // Only ELIGIBLE when everything was actually evaluated
+    status = "ELIGIBLE";
+  } else if (ruleScore >= 40 || (ruleScore >= 75 && assumedCount > 0)) {
+    // Good score with unevaluated criteria → demote to POTENTIAL (needs review)
+    status = "POTENTIAL";
+  } else {
+    status = "INELIGIBLE";
+  }
+
+  return { ruleScore, status, metInclusions, failedExclusions, assumedCount };
 }
 
 function compareNumeric(
@@ -314,14 +380,14 @@ function compareNumeric(
     return { passed: actual >= value[0] && actual <= value[1] };
   }
   const v = typeof value === "number" ? value : parseFloat(String(value));
-  if (isNaN(v)) return { passed: true };
+  if (isNaN(v)) return { passed: false };
   switch (operator) {
     case "EQ": return { passed: actual === v };
     case "GT": return { passed: actual > v };
     case "GTE": return { passed: actual >= v };
     case "LT": return { passed: actual < v };
     case "LTE": return { passed: actual <= v };
-    default: return { passed: true };
+    default: return { passed: false };
   }
 }
 
@@ -445,6 +511,31 @@ export const getMatchDetail = query({
   },
 });
 
+// Returns full match details for up to 3 trials, used by the comparison view
+export const getCompareMatches = query({
+  args: {
+    patientId: v.id("patients"),
+    trialIds: v.array(v.id("trials")),
+  },
+  handler: async (ctx, args) => {
+    const results = await Promise.all(
+      args.trialIds.map(async (trialId) => {
+        const match = await ctx.db
+          .query("matches")
+          .withIndex("by_patient_and_trial", (q) =>
+            q.eq("patientId", args.patientId).eq("trialId", trialId)
+          )
+          .unique();
+        if (!match) return null;
+        const trial = await ctx.db.get(match.trialId);
+        const patient = await ctx.db.get(match.patientId);
+        return { ...match, trial, patient };
+      })
+    );
+    return results.filter(Boolean);
+  },
+});
+
 export const getMatchStats = query({
   args: { patientId: v.id("patients") },
   returns: v.object({
@@ -489,6 +580,49 @@ export const getOverallStats = query({
   },
 });
 
+// ─── Alerts: Recent high-value matches ────────────────────────────────────────
+
+export const getRecentAlerts = query({
+  args: { since: v.optional(v.number()), limit: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 30;
+    // Pull all matches ordered by creation time descending
+    const matches = await ctx.db.query("matches").order("desc").take(200);
+
+    // Filter to ELIGIBLE or POTENTIAL only
+    const interesting = matches.filter(
+      (m) => m.status === "ELIGIBLE" || m.status === "POTENTIAL"
+    );
+
+    // Filter by since timestamp if provided
+    const filtered = args.since
+      ? interesting.filter((m) => m._creationTime > args.since!)
+      : interesting;
+
+    // Enrich with patient code and trial title
+    const enriched = await Promise.all(
+      filtered.slice(0, limit).map(async (m) => {
+        const [patient, trial] = await Promise.all([
+          ctx.db.get(m.patientId),
+          ctx.db.get(m.trialId),
+        ]);
+        return {
+          _id: m._id,
+          _creationTime: m._creationTime,
+          patientId: m.patientId,
+          trialId: m.trialId,
+          status: m.status,
+          overallScore: m.overallScore,
+          patientCode: patient?.patientCode ?? "Unknown",
+          trialTitle: trial?.title ?? "Unknown Trial",
+        };
+      })
+    );
+
+    return enriched;
+  },
+});
+
 // ─── Actions: Core Matching Engine ───────────────────────────────────────────
 
 export const runMatchForPatient = action({
@@ -501,142 +635,151 @@ export const runMatchForPatient = action({
   handler: async (ctx, args) => {
     const maxResults = args.maxResults ?? 50;
 
-    // Fetch patient
+    // Fetch patient ONCE
     const patient = (await ctx.runQuery(internal.matching.getPatientInternal, {
       patientId: args.patientId,
     })) as PatientData | null;
     if (!patient) throw new Error("Patient not found");
 
-    // Fetch all active trials
-    const trials = (await ctx.runQuery(
+    // Fetch all active trials ONCE
+    const allTrials = (await ctx.runQuery(
       internal.matching.getActiveTrials,
       {}
     )) as TrialData[];
 
-    let eligible = 0;
-    let potential = 0;
+    // Pre-filter: age / sex / distance hard filters + condition relevance ranking
+    const candidateTrials = preFilterTrials(patient, allTrials, maxResults, args.maxDistanceKm);
 
-    for (const trial of trials.slice(0, maxResults)) {
-      // Fetch criteria for this trial
-      const criteria = (await ctx.runQuery(internal.matching.getCriteriaForTrial, {
-        trialId: trial._id,
-      })) as CriterionData[];
+    // Batch fetch ALL criteria for all candidate trials in ONE query
+    const trialIds = candidateTrials.map((t) => t._id);
+    const allCriteria = trialIds.length > 0
+      ? await ctx.runQuery(internal.matching.getCriteriaForTrials, { trialIds })
+      : [];
 
-      // Run matching
-      const results: CriterionResult[] = [];
+    // Group criteria by trial ID for O(1) lookup
+    const criteriaByTrial = new Map<string, CriterionData[]>();
+    for (const c of allCriteria) {
+      const tid = (c as any).trialId;
+      if (!criteriaByTrial.has(tid)) criteriaByTrial.set(tid, []);
+      criteriaByTrial.get(tid)!.push(c as CriterionData);
+    }
 
-      // Quick age check from trial metadata (fast path)
-      if (trial.minAge !== undefined && patient.demographics.age < trial.minAge) {
-        results.push({
-          type: "INCLUSION",
-          category: "AGE",
-          rawText: `Minimum age: ${trial.minAge} years`,
-          passed: false,
-          reason: `Patient age ${patient.demographics.age} below minimum ${trial.minAge}`,
-        });
-      }
-      if (trial.maxAge !== undefined && patient.demographics.age > trial.maxAge) {
-        results.push({
-          type: "INCLUSION",
-          category: "AGE",
-          rawText: `Maximum age: ${trial.maxAge} years`,
-          passed: false,
-          reason: `Patient age ${patient.demographics.age} exceeds maximum ${trial.maxAge}`,
-        });
-      }
+    // ── Pass 1: Rule-based matching ───────────────────────────────────────────
+    interface TrialResult {
+      trial: TrialData;
+      results: CriterionResult[];
+      ruleScore: number;
+      distance?: number;
+      nearestSite?: string;
+    }
+    const allTrialResults: TrialResult[] = [];
 
-      // Sex check
-      if (
-        trial.sex &&
-        trial.sex !== "ALL" &&
-        trial.sex !== "All" &&
-        trial.sex !== ""
-      ) {
-        const patSex = patient.demographics.sex.toUpperCase();
-        const reqSex = trial.sex.toUpperCase();
-        if (reqSex !== "ALL" && !patSex.startsWith(reqSex[0])) {
-          results.push({
-            type: "INCLUSION",
-            category: "OTHER",
-            rawText: `Sex eligibility: ${trial.sex}`,
-            passed: false,
-            reason: `Patient sex ${patient.demographics.sex} does not match ${trial.sex}`,
-          });
-        }
-      }
+    for (const trial of candidateTrials) {
+      const criteria = criteriaByTrial.get(trial._id) ?? [];
+      const matchResult = matchPatientToTrial(patient, trial, criteria);
 
-      // Evaluate parsed criteria
-      for (const criterion of criteria) {
-        const result = evaluateCriterion(patient, criterion);
-        results.push(result);
-      }
-
-      // Calculate scores
-      const inclusions = results.filter((r) => r.type === "INCLUSION");
-      const exclusions = results.filter((r) => r.type === "EXCLUSION");
-      const metInclusions = inclusions.filter((r) => r.passed).length;
-      const failedExclusions = exclusions.filter((r) => !r.passed).length;
-
-      const inclusionScore =
-        inclusions.length > 0 ? (metInclusions / inclusions.length) * 100 : 100;
-      const exclusionPenalty = failedExclusions * 25; // Hard penalty per failed exclusion
-      const ruleScore = Math.max(0, inclusionScore - exclusionPenalty);
-
-      // Determine status
-      let status: "ELIGIBLE" | "POTENTIAL" | "INELIGIBLE";
-      if (failedExclusions > 0) {
-        status = "INELIGIBLE";
-      } else if (ruleScore >= 75) {
-        status = "ELIGIBLE";
-        eligible++;
-      } else if (ruleScore >= 40) {
-        status = "POTENTIAL";
-        potential++;
-      } else {
-        status = "INELIGIBLE";
-      }
-
-      // Geographic distance
-      let distance: number | undefined;
-      let nearestSite: string | undefined;
-      if (patient.location.lat && patient.location.lng) {
-        let minDist = Infinity;
-        for (const loc of trial.locations) {
-          if (loc.lat && loc.lng) {
-            const d = haversineKm(
-              patient.location.lat,
-              patient.location.lng,
-              loc.lat,
-              loc.lng
-            );
-            if (d < minDist) {
-              minDist = d;
-              nearestSite = `${loc.facility}, ${loc.city}`;
-            }
-          }
-        }
-        if (minDist !== Infinity) distance = Math.round(minDist);
-      }
-
-      // Filter by distance if specified
       if (
         args.maxDistanceKm !== undefined &&
-        distance !== undefined &&
-        distance > args.maxDistanceKm
+        matchResult.distance !== undefined &&
+        matchResult.distance > args.maxDistanceKm
       ) {
         continue;
       }
 
-      const explanation = generateExplanation(trial, results, status);
+      allTrialResults.push({
+        trial,
+        results: matchResult.results,
+        ruleScore: matchResult.ruleScore,
+        distance: matchResult.distance,
+        nearestSite: matchResult.nearestSite,
+      });
+    }
 
-      // Store/update match
+    // ── Pass 2: AI evaluation for unevaluated criteria (top 10 candidates) ───
+    // Sort by preliminary rule score so we AI-evaluate the most promising trials.
+    const topCandidateIds = new Set(
+      [...allTrialResults]
+        .sort((a, b) => b.ruleScore - a.ruleScore)
+        .slice(0, 10)
+        .map((r) => r.trial._id.toString())
+    );
+
+    const toAiEvaluate: Array<{ id: string; type: string; rawText: string }> = [];
+    const seenCriteriaIds = new Set<string>();
+
+    for (const tr of allTrialResults) {
+      if (!topCandidateIds.has(tr.trial._id.toString())) continue;
+      for (const r of tr.results) {
+        if (
+          r.evalStatus !== "EVALUATED" &&
+          r.criteriaId &&
+          !seenCriteriaIds.has(r.criteriaId.toString())
+        ) {
+          toAiEvaluate.push({ id: r.criteriaId.toString(), type: r.type, rawText: r.rawText });
+          seenCriteriaIds.add(r.criteriaId.toString());
+        }
+      }
+    }
+
+    const aiMap = new Map<string, { passed: boolean; reason: string }>();
+    if (toAiEvaluate.length > 0) {
+      try {
+        const aiResults = await ctx.runAction(internal.matchingAI.aiEvaluateCriteria, {
+          patientProfile: {
+            age: patient.demographics.age,
+            sex: patient.demographics.sex,
+            conditions: patient.conditions.map((c) => c.name),
+            medications: patient.medications.map((m) => m.name),
+            labResults: patient.labResults.map((l) => `${l.test}: ${l.value} ${l.unit}`),
+            smokingStatus: patient.smokingStatus,
+          },
+          criteria: toAiEvaluate.slice(0, 60),
+        });
+        for (const r of aiResults) {
+          aiMap.set(r.id, { passed: r.passed, reason: r.reason });
+        }
+      } catch (e) {
+        console.error("AI evaluation pass failed, using rule-based results:", e);
+      }
+    }
+
+    // ── Pass 3: Merge AI results and upsert ──────────────────────────────────
+    let eligible = 0;
+    let potential = 0;
+    let matched = 0;
+
+    for (const tr of allTrialResults) {
+      const isTopCandidate = topCandidateIds.has(tr.trial._id.toString());
+
+      // Merge AI evaluations into results for top candidates
+      const finalResults: CriterionResult[] =
+        isTopCandidate && aiMap.size > 0
+          ? tr.results.map((r) => {
+              if (r.criteriaId && aiMap.has(r.criteriaId.toString())) {
+                const ai = aiMap.get(r.criteriaId.toString())!;
+                return {
+                  ...r,
+                  passed: ai.passed,
+                  reason: `[AI] ${ai.reason}`,
+                  evalStatus: "EVALUATED" as const,
+                };
+              }
+              return r;
+            })
+          : tr.results;
+
+      const scored = scoreResults(finalResults);
+      const explanation = generateExplanation(tr.trial, finalResults, scored.status);
+
+      matched++;
+
       await ctx.runMutation(internal.matching.upsertMatch, {
         patientId: args.patientId,
-        trialId: trial._id,
-        overallScore: ruleScore,
-        ruleScore,
-        status,
-        matchedCriteria: results.map((r) => ({
+        trialId: tr.trial._id,
+        overallScore: scored.ruleScore,
+        ruleScore: scored.ruleScore,
+        status: scored.status,
+        matchedCriteria: finalResults.map((r) => ({
           criteriaId: r.criteriaId,
           type: r.type,
           category: r.category,
@@ -644,19 +787,209 @@ export const runMatchForPatient = action({
           passed: r.passed,
           reason: r.reason,
         })),
-        failedRequired: failedExclusions,
-        metRequired: metInclusions,
-        totalCriteria: results.length,
+        failedRequired: scored.failedExclusions,
+        metRequired: scored.metInclusions,
+        totalCriteria: finalResults.length,
+        assumedCount: scored.assumedCount,
         missingData: [],
         explanation,
-        distance,
-        nearestSite,
+        distance: tr.distance,
+        nearestSite: tr.nearestSite,
       });
+
+      if (scored.status === "ELIGIBLE") eligible++;
+      else if (scored.status === "POTENTIAL") potential++;
     }
 
-    return { matched: trials.length, eligible, potential };
+    return { matched, eligible, potential };
   },
 });
+
+// P1: Pre-filter trials to reduce evaluation count
+function preFilterTrials(
+  patient: PatientData,
+  trials: TrialData[],
+  maxResults: number,
+  maxDistanceKm?: number
+): TrialData[] {
+  // Pass 1: apply hard demographic + distance filters
+  const passing: TrialData[] = [];
+
+  for (const trial of trials) {
+    // Hard age filter
+    if (trial.minAge !== undefined && patient.demographics.age < trial.minAge) continue;
+    if (trial.maxAge !== undefined && patient.demographics.age > trial.maxAge) continue;
+
+    // Hard sex filter
+    if (trial.sex && trial.sex !== "ALL" && trial.sex !== "All" && trial.sex !== "") {
+      const patSex = patient.demographics.sex.toUpperCase();
+      const reqSex = trial.sex.toUpperCase();
+      if (reqSex !== "ALL" && !patSex.startsWith(reqSex[0])) continue;
+    }
+
+    // Distance filter if specified
+    if (maxDistanceKm !== undefined && patient.location.lat && patient.location.lng) {
+      const hasNearbySite = trial.locations.some((loc) => {
+        if (!loc.lat || !loc.lng) return true; // Include if location unknown
+        const dist = haversineKm(
+          patient.location.lat!,
+          patient.location.lng!,
+          loc.lat,
+          loc.lng
+        );
+        return dist <= maxDistanceKm;
+      });
+      if (!hasNearbySite) continue;
+    }
+
+    passing.push(trial);
+  }
+
+  if (passing.length <= maxResults) return passing;
+
+  // Pass 2: rank by condition relevance — patients should see trials relevant
+  // to their diagnoses rather than just the most recently added trials.
+  const patientTerms = patient.conditions
+    .flatMap((c) => c.name.toLowerCase().split(/[\s,\-/]+/))
+    .filter((w) => w.length > 3);
+
+  if (patientTerms.length === 0) {
+    // No conditions to match against — return first maxResults
+    return passing.slice(0, maxResults);
+  }
+
+  const scored = passing.map((trial) => {
+    const trialText = [
+      ...trial.conditions,
+      trial.title,
+      trial.eligibilityText ?? "",
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    const score = patientTerms.reduce(
+      (sum, term) => sum + (trialText.includes(term) ? 1 : 0),
+      0
+    );
+    return { trial, score };
+  });
+
+  // Sort descending by relevance score; preserve insertion order for ties
+  scored.sort((a, b) => b.score - a.score);
+
+  return scored.slice(0, maxResults).map((s) => s.trial);
+}
+
+// Core matching with early termination
+function matchPatientToTrial(
+  patient: PatientData,
+  trial: TrialData,
+  criteria: CriterionData[]
+): {
+  results: CriterionResult[];
+  ruleScore: number;
+  status: "ELIGIBLE" | "POTENTIAL" | "INELIGIBLE";
+  metInclusions: number;
+  failedExclusions: number;
+  assumedCount: number;
+  explanation: string;
+  distance?: number;
+  nearestSite?: string;
+} {
+  const results: CriterionResult[] = [];
+
+  // Quick age/sex checks (already filtered but record them)
+  if (trial.minAge !== undefined) {
+    const passed = patient.demographics.age >= trial.minAge;
+    results.push({
+      type: "INCLUSION",
+      category: "AGE",
+      rawText: `Minimum age: ${trial.minAge} years`,
+      passed,
+      reason: passed
+        ? `Age ${patient.demographics.age} meets minimum ${trial.minAge}`
+        : `Age ${patient.demographics.age} below minimum ${trial.minAge}`,
+      evalStatus: "EVALUATED",
+    });
+  }
+  if (trial.maxAge !== undefined) {
+    const passed = patient.demographics.age <= trial.maxAge;
+    results.push({
+      type: "INCLUSION",
+      category: "AGE",
+      rawText: `Maximum age: ${trial.maxAge} years`,
+      passed,
+      reason: passed
+        ? `Age ${patient.demographics.age} within maximum ${trial.maxAge}`
+        : `Age ${patient.demographics.age} exceeds maximum ${trial.maxAge}`,
+      evalStatus: "EVALUATED",
+    });
+  }
+
+  // Evaluate each criterion with early termination
+  for (const criterion of criteria) {
+    const result = evaluateCriterion(patient, criterion);
+    results.push(result);
+
+    // P1: Early termination on hard exclusion
+    if (criterion.type === "EXCLUSION" && !result.passed) {
+      // Hit a hard exclusion - can determine INELIGIBLE immediately
+      // But still calculate score for transparency
+      const remaining = criteria.filter((c) => !results.some((r) => r.criteriaId === c._id));
+      for (const c of remaining) {
+        results.push({
+          criteriaId: c._id,
+          type: c.type,
+          category: c.category,
+          rawText: c.rawText,
+          passed: true,
+          reason: "Not evaluated - trial already ineligible",
+          evalStatus: "UNABLE_TO_EVALUATE",
+        });
+      }
+      break;
+    }
+  }
+
+  // Calculate scores using shared helper
+  const { ruleScore, status, metInclusions, failedExclusions, assumedCount } = scoreResults(results);
+
+  // Geographic distance
+  let distance: number | undefined;
+  let nearestSite: string | undefined;
+  if (patient.location.lat && patient.location.lng) {
+    let minDist = Infinity;
+    for (const loc of trial.locations) {
+      if (loc.lat && loc.lng) {
+        const d = haversineKm(
+          patient.location.lat,
+          patient.location.lng,
+          loc.lat,
+          loc.lng
+        );
+        if (d < minDist) {
+          minDist = d;
+          nearestSite = `${loc.facility}, ${loc.city}`;
+        }
+      }
+    }
+    if (minDist !== Infinity) distance = Math.round(minDist);
+  }
+
+  const explanation = generateExplanation(trial, results, status);
+
+  return {
+    results,
+    ruleScore,
+    status,
+    metInclusions,
+    failedExclusions,
+    assumedCount,
+    explanation,
+    distance,
+    nearestSite,
+  };
+}
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
 
@@ -684,6 +1017,22 @@ export const getCriteriaForTrial = internalQuery({
   },
 });
 
+// P0: Batch fetch criteria for multiple trials
+export const getCriteriaForTrials = internalQuery({
+  args: { trialIds: v.array(v.id("trials")) },
+  handler: async (ctx, args) => {
+    const allCriteria = [];
+    for (const trialId of args.trialIds) {
+      const criteria = await ctx.db
+        .query("criteria")
+        .withIndex("by_trial", (q) => q.eq("trialId", trialId))
+        .collect();
+      allCriteria.push(...criteria.map(c => ({ ...c, trialId })));
+    }
+    return allCriteria;
+  },
+});
+
 export const upsertMatch = internalMutation({
   args: {
     patientId: v.id("patients"),
@@ -708,6 +1057,7 @@ export const upsertMatch = internalMutation({
     failedRequired: v.number(),
     metRequired: v.number(),
     totalCriteria: v.number(),
+    assumedCount: v.optional(v.number()),
     missingData: v.array(v.string()),
     explanation: v.string(),
     distance: v.optional(v.number()),
@@ -741,5 +1091,184 @@ export const clearMatchesForPatient = mutation({
       .collect();
     for (const m of matches) await ctx.db.delete(m._id);
     return null;
+  },
+});
+
+// Internal action version used by bulkImportAndMatch in patientsAI.ts
+export const runMatchForPatientInternal = internalAction({
+  args: {
+    patientId: v.id("patients"),
+    maxResults: v.optional(v.number()),
+    maxDistanceKm: v.optional(v.number()),
+  },
+  returns: v.object({ matched: v.number(), eligible: v.number(), potential: v.number() }),
+  handler: async (ctx, args) => {
+    const maxResults = args.maxResults ?? 50;
+
+    // Fetch patient ONCE
+    const patient = (await ctx.runQuery(internal.matching.getPatientInternal, {
+      patientId: args.patientId,
+    })) as PatientData | null;
+    if (!patient) throw new Error("Patient not found");
+
+    // Fetch all active trials ONCE
+    const allTrials = (await ctx.runQuery(
+      internal.matching.getActiveTrials,
+      {}
+    )) as TrialData[];
+
+    // Pre-filter: age / sex / distance hard filters + condition relevance ranking
+    const candidateTrials = preFilterTrials(patient, allTrials, maxResults, args.maxDistanceKm);
+
+    // Batch fetch ALL criteria for all candidate trials in ONE query
+    const trialIds = candidateTrials.map((t) => t._id);
+    const allCriteria = trialIds.length > 0
+      ? await ctx.runQuery(internal.matching.getCriteriaForTrials, { trialIds })
+      : [];
+
+    // Group criteria by trial ID for O(1) lookup
+    const criteriaByTrial = new Map<string, CriterionData[]>();
+    for (const c of allCriteria) {
+      const tid = (c as any).trialId;
+      if (!criteriaByTrial.has(tid)) criteriaByTrial.set(tid, []);
+      criteriaByTrial.get(tid)!.push(c as CriterionData);
+    }
+
+    // ── Pass 1: Rule-based matching ───────────────────────────────────────────
+    interface TrialResult {
+      trial: TrialData;
+      results: CriterionResult[];
+      ruleScore: number;
+      distance?: number;
+      nearestSite?: string;
+    }
+    const allTrialResults: TrialResult[] = [];
+
+    for (const trial of candidateTrials) {
+      const criteria = criteriaByTrial.get(trial._id) ?? [];
+      const matchResult = matchPatientToTrial(patient, trial, criteria);
+
+      if (
+        args.maxDistanceKm !== undefined &&
+        matchResult.distance !== undefined &&
+        matchResult.distance > args.maxDistanceKm
+      ) {
+        continue;
+      }
+
+      allTrialResults.push({
+        trial,
+        results: matchResult.results,
+        ruleScore: matchResult.ruleScore,
+        distance: matchResult.distance,
+        nearestSite: matchResult.nearestSite,
+      });
+    }
+
+    // ── Pass 2: AI evaluation for unevaluated criteria (top 10 candidates) ───
+    const topCandidateIds = new Set(
+      [...allTrialResults]
+        .sort((a, b) => b.ruleScore - a.ruleScore)
+        .slice(0, 10)
+        .map((r) => r.trial._id.toString())
+    );
+
+    const toAiEvaluate: Array<{ id: string; type: string; rawText: string }> = [];
+    const seenCriteriaIds = new Set<string>();
+
+    for (const tr of allTrialResults) {
+      if (!topCandidateIds.has(tr.trial._id.toString())) continue;
+      for (const r of tr.results) {
+        if (
+          r.evalStatus !== "EVALUATED" &&
+          r.criteriaId &&
+          !seenCriteriaIds.has(r.criteriaId.toString())
+        ) {
+          toAiEvaluate.push({ id: r.criteriaId.toString(), type: r.type, rawText: r.rawText });
+          seenCriteriaIds.add(r.criteriaId.toString());
+        }
+      }
+    }
+
+    const aiMap = new Map<string, { passed: boolean; reason: string }>();
+    if (toAiEvaluate.length > 0) {
+      try {
+        const aiResults = await ctx.runAction(internal.matchingAI.aiEvaluateCriteria, {
+          patientProfile: {
+            age: patient.demographics.age,
+            sex: patient.demographics.sex,
+            conditions: patient.conditions.map((c) => c.name),
+            medications: patient.medications.map((m) => m.name),
+            labResults: patient.labResults.map((l) => `${l.test}: ${l.value} ${l.unit}`),
+            smokingStatus: patient.smokingStatus,
+          },
+          criteria: toAiEvaluate.slice(0, 60),
+        });
+        for (const r of aiResults) {
+          aiMap.set(r.id, { passed: r.passed, reason: r.reason });
+        }
+      } catch (e) {
+        console.error("AI evaluation pass failed, using rule-based results:", e);
+      }
+    }
+
+    // ── Pass 3: Merge AI results and upsert ──────────────────────────────────
+    let eligible = 0;
+    let potential = 0;
+    let matched = 0;
+
+    for (const tr of allTrialResults) {
+      const isTopCandidate = topCandidateIds.has(tr.trial._id.toString());
+
+      const finalResults: CriterionResult[] =
+        isTopCandidate && aiMap.size > 0
+          ? tr.results.map((r) => {
+              if (r.criteriaId && aiMap.has(r.criteriaId.toString())) {
+                const ai = aiMap.get(r.criteriaId.toString())!;
+                return {
+                  ...r,
+                  passed: ai.passed,
+                  reason: `[AI] ${ai.reason}`,
+                  evalStatus: "EVALUATED" as const,
+                };
+              }
+              return r;
+            })
+          : tr.results;
+
+      const scored = scoreResults(finalResults);
+      const explanation = generateExplanation(tr.trial, finalResults, scored.status);
+
+      matched++;
+
+      await ctx.runMutation(internal.matching.upsertMatch, {
+        patientId: args.patientId,
+        trialId: tr.trial._id,
+        overallScore: scored.ruleScore,
+        ruleScore: scored.ruleScore,
+        status: scored.status,
+        matchedCriteria: finalResults.map((r) => ({
+          criteriaId: r.criteriaId,
+          type: r.type,
+          category: r.category,
+          rawText: r.rawText,
+          passed: r.passed,
+          reason: r.reason,
+        })),
+        failedRequired: scored.failedExclusions,
+        metRequired: scored.metInclusions,
+        totalCriteria: finalResults.length,
+        assumedCount: scored.assumedCount,
+        missingData: [],
+        explanation,
+        distance: tr.distance,
+        nearestSite: tr.nearestSite,
+      });
+
+      if (scored.status === "ELIGIBLE") eligible++;
+      else if (scored.status === "POTENTIAL") potential++;
+    }
+
+    return { matched, eligible, potential };
   },
 });

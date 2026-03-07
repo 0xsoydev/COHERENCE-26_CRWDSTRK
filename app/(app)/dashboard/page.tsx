@@ -11,7 +11,6 @@ import {
   ChevronRight,
   Loader2,
   Sparkles,
-  RefreshCw,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -55,7 +54,8 @@ export default function DashboardPage() {
       value: patientCount ?? "—",
       icon: Users,
       color: "text-sky-600",
-      bg: "bg-sky-50",
+      bg: "bg-sky-500/10",
+      glow: "group-hover:shadow-sky-500/10",
       href: "/patients",
     },
     {
@@ -63,15 +63,17 @@ export default function DashboardPage() {
       value: trialCount ?? "—",
       icon: FlaskConical,
       color: "text-violet-600",
-      bg: "bg-violet-50",
+      bg: "bg-violet-500/10",
+      glow: "group-hover:shadow-violet-500/10",
       href: "/trials",
     },
     {
       label: "Total Matches",
       value: matchStats?.totalMatches ?? "—",
       icon: GitMerge,
-      color: "text-primary",
-      bg: "bg-teal-50",
+      color: "text-teal-600",
+      bg: "bg-teal-500/10",
+      glow: "group-hover:shadow-teal-500/10",
       href: "/match",
     },
     {
@@ -79,7 +81,8 @@ export default function DashboardPage() {
       value: matchStats?.eligible ?? "—",
       icon: TrendingUp,
       color: "text-emerald-600",
-      bg: "bg-emerald-50",
+      bg: "bg-emerald-500/10",
+      glow: "group-hover:shadow-emerald-500/10",
       href: "/match",
     },
   ];
@@ -104,7 +107,7 @@ export default function DashboardPage() {
           <button
             onClick={handleSeed}
             disabled={seeding}
-            className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary transition-colors disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary transition-all duration-200 disabled:opacity-50 cursor-pointer"
           >
             {seeding ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -124,7 +127,7 @@ export default function DashboardPage() {
       </motion.div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {stats.map((stat, i) => (
           <motion.div
             key={stat.label}
@@ -134,7 +137,13 @@ export default function DashboardPage() {
             animate="show"
           >
             <Link href={stat.href}>
-              <div className="group relative rounded-xl border border-border bg-card p-5 hover:border-primary/30 hover:shadow-sm transition-all duration-200 cursor-pointer">
+              <div
+                className={cn(
+                  "group relative rounded-xl border border-border bg-card p-5 shadow-sm",
+                  "hover:border-primary/20 hover:shadow-md transition-all duration-200 cursor-pointer",
+                  stat.glow
+                )}
+              >
                 <div className="flex items-start justify-between">
                   <div
                     className={cn(
@@ -144,7 +153,7 @@ export default function DashboardPage() {
                   >
                     <stat.icon className={cn("h-5 w-5", stat.color)} />
                   </div>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground/30 group-hover:text-muted-foreground transition-colors" />
+                  <ChevronRight className="h-4 w-4 text-muted-foreground/20 group-hover:text-muted-foreground/50 transition-colors" />
                 </div>
                 <div className="mt-4">
                   <p className="text-2xl font-bold font-display text-foreground">
@@ -159,43 +168,54 @@ export default function DashboardPage() {
       </div>
 
       {/* Quick Actions + Recent Patients */}
-      <div className="grid grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Quick Actions */}
         <motion.div
           custom={4}
           variants={fadeUp}
           initial="hidden"
           animate="show"
-          className="rounded-xl border border-border bg-card p-6"
+          className="rounded-xl border border-border bg-card p-6 shadow-sm"
         >
           <h2 className="font-display font-semibold text-sm text-foreground mb-4">
             Quick Actions
           </h2>
-          <div className="space-y-2">
+          <div className="space-y-1">
             {[
               {
                 label: "Upload Patient Records",
                 desc: "CSV or JSON",
                 href: "/patients",
                 icon: Users,
+                color: "text-sky-600",
+                bg: "bg-sky-500/10 group-hover:bg-sky-500/15",
               },
               {
                 label: "Browse Clinical Trials",
                 desc: "Search & filter trials",
                 href: "/trials",
                 icon: FlaskConical,
+                color: "text-violet-600",
+                bg: "bg-violet-500/10 group-hover:bg-violet-500/15",
               },
               {
                 label: "Run Match Analysis",
                 desc: "Find eligible trials",
                 href: "/match",
                 icon: GitMerge,
+                color: "text-teal-600",
+                bg: "bg-teal-500/10 group-hover:bg-teal-500/15",
               },
             ].map((action) => (
               <Link key={action.href} href={action.href}>
-                <div className="flex items-center gap-3 rounded-lg p-3 hover:bg-secondary transition-colors group cursor-pointer">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-md bg-secondary group-hover:bg-primary/10 transition-colors">
-                    <action.icon className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
+                  <div className="flex items-center gap-3 rounded-lg p-3 hover:bg-secondary transition-colors group cursor-pointer">
+                  <div
+                    className={cn(
+                      "flex h-8 w-8 items-center justify-center rounded-md transition-colors",
+                      action.bg
+                    )}
+                  >
+                    <action.icon className={cn("h-4 w-4", action.color)} />
                   </div>
                   <div>
                     <p className="text-sm font-medium text-foreground leading-tight">
@@ -203,7 +223,7 @@ export default function DashboardPage() {
                     </p>
                     <p className="text-xs text-muted-foreground">{action.desc}</p>
                   </div>
-                  <ChevronRight className="ml-auto h-3.5 w-3.5 text-muted-foreground/30 group-hover:text-muted-foreground transition-colors" />
+                  <ChevronRight className="ml-auto h-3.5 w-3.5 text-muted-foreground/20 group-hover:text-muted-foreground/50 transition-colors" />
                 </div>
               </Link>
             ))}
@@ -216,16 +236,13 @@ export default function DashboardPage() {
           variants={fadeUp}
           initial="hidden"
           animate="show"
-          className="col-span-2 rounded-xl border border-border bg-card p-6"
+          className="col-span-2 rounded-xl border border-border bg-card p-6 shadow-sm"
         >
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-display font-semibold text-sm text-foreground">
               Recent Patients
             </h2>
-            <Link
-              href="/patients"
-              className="text-xs text-primary hover:underline"
-            >
+            <Link href="/patients" className="text-xs text-primary hover:text-primary/80 transition-colors">
               View all
             </Link>
           </div>
@@ -235,18 +252,18 @@ export default function DashboardPage() {
             </div>
           ) : recentPatients.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-32 text-center">
-              <Users className="h-8 w-8 text-muted-foreground/30 mb-2" />
+              <Users className="h-8 w-8 text-muted-foreground/20 mb-2" />
               <p className="text-sm text-muted-foreground">No patients yet</p>
-              <p className="text-xs text-muted-foreground/60 mt-1">
+              <p className="text-xs text-muted-foreground/50 mt-1">
                 Load demo data or upload patient records
               </p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-1">
               {recentPatients.slice(0, 5).map((patient) => (
                 <Link key={patient._id} href={`/match?patient=${patient._id}`}>
-                  <div className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-secondary transition-colors group">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold font-display">
+                    <div className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-secondary transition-colors group cursor-pointer">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-primary text-xs font-bold font-display">
                       {patient.patientCode.slice(-3)}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -261,10 +278,10 @@ export default function DashboardPage() {
                           .join(", ")}
                       </p>
                     </div>
-                    <span className="text-xs text-muted-foreground/50">
+                    <span className="text-xs text-muted-foreground/40 shrink-0">
                       {patient.location.city}, {patient.location.state}
                     </span>
-                    <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/20 group-hover:text-muted-foreground transition-colors" />
+                    <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/20 group-hover:text-muted-foreground/50 transition-colors" />
                   </div>
                 </Link>
               ))}
@@ -280,7 +297,7 @@ export default function DashboardPage() {
           variants={fadeUp}
           initial="hidden"
           animate="show"
-          className="rounded-xl border border-border bg-card p-6"
+          className="rounded-xl border border-border bg-card p-6 shadow-sm"
         >
           <h2 className="font-display font-semibold text-sm text-foreground mb-4">
             Match Overview
@@ -295,7 +312,7 @@ export default function DashboardPage() {
                   {Math.round((matchStats.eligible / matchStats.totalMatches) * 100)}%
                 </span>
               </div>
-              <div className="h-2 rounded-full bg-secondary overflow-hidden">
+              <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{
@@ -315,7 +332,7 @@ export default function DashboardPage() {
                   {Math.round((matchStats.potential / matchStats.totalMatches) * 100)}%
                 </span>
               </div>
-              <div className="h-2 rounded-full bg-secondary overflow-hidden">
+              <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{
@@ -326,7 +343,7 @@ export default function DashboardPage() {
                 />
               </div>
             </div>
-            <div className="text-right">
+            <div className="text-right shrink-0">
               <p className="text-2xl font-bold font-display text-foreground">
                 {matchStats.totalMatches}
               </p>

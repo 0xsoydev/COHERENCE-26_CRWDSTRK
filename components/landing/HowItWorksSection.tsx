@@ -1,57 +1,153 @@
 "use client";
 
+import Image from "next/image";
 import { motion, useScroll, useTransform } from "framer-motion";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import {
   Upload,
   Search,
   Zap,
   CheckCircle2,
-  ArrowDown,
 } from "lucide-react";
 
 const steps = [
   {
     number: "01",
     icon: Upload,
-    title: "Upload Patient Data",
+    title: "Upload",
+    subtitle: "Patient Data",
     description:
-      "Import anonymized patient profiles via CSV or manual entry. The system structures demographics, diagnoses, lab values, and medication history into a queryable format.",
-    accent: "#6366f1",
-    detail: "Supports CSV, JSON, and manual form entry. All data is anonymized and never stored in identifiable form.",
+      "Import anonymized patient profiles via CSV or manual entry. Demographics, diagnoses, lab values, and medications — structured and queryable in seconds.",
+    detail: "CSV · JSON · Manual entry · Fully anonymized",
     tags: ["CSV Import", "EHR Sync", "Anonymized"],
   },
   {
     number: "02",
     icon: Search,
-    title: "Fetch Live Trials",
+    title: "Discover",
+    subtitle: "Live Trials",
     description:
-      "TrialIQ pulls trials in real-time from ClinicalTrials.gov via the official API. 15,000+ active trials across oncology, cardiology, neurology, and more.",
-    accent: "#0ea5e9",
-    detail: "Trials are indexed with parsed eligibility criteria, phase, location, and sponsor metadata.",
+      "Real-time trial data from ClinicalTrials.gov. 15,000+ active studies across oncology, cardiology, neurology, and more — indexed and filterable.",
+    detail: "Phase · Condition · Sponsor · Location",
     tags: ["ClinicalTrials.gov", "15k+ Trials", "Live API"],
   },
   {
     number: "03",
     icon: Zap,
-    title: "AI Eligibility Scoring",
+    title: "Score",
+    subtitle: "AI Eligibility",
     description:
-      "Groq-powered Llama 3.3-70B parses free-text eligibility criteria into structured rules, then scores each patient-trial pair with full explainability.",
-    accent: "#10b981",
-    detail: "Each score is accompanied by a breakdown showing which criteria passed, failed, or were uncertain.",
+      "Groq-powered Llama 3.3-70B parses free-text criteria into structured rules, then scores every patient-trial pair with full per-criterion explainability.",
+    detail: "Pass · Fail · Uncertain · Per-criterion breakdown",
     tags: ["Groq Llama 3.3", "Structured Rules", "Explainable AI"],
   },
   {
     number: "04",
     icon: CheckCircle2,
-    title: "Review Matches",
+    title: "Review",
+    subtitle: "Ranked Matches",
     description:
-      "Browse ranked matches in the dashboard. Each card shows an animated score ring, pass/fail per criterion, nearest trial site, and a one-click enroll CTA.",
-    accent: "#f59e0b",
-    detail: "Sort by score, filter by distance, phase, or condition. Export results as CSV or PDF.",
+      "Browse ranked matches with animated score rings, pass/fail breakdowns, nearest trial sites, and one-click enrollment — export as CSV or PDF.",
+    detail: "Score rings · Geo filter · Export",
     tags: ["Score Rings", "Geo Filter", "Export"],
   },
 ];
+
+function StepCard({
+  step,
+  index,
+}: {
+  step: (typeof steps)[0];
+  index: number;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const Icon = step.icon;
+
+  return (
+    <motion.div
+      className="relative group"
+      initial={{ opacity: 0, y: 48 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.2 }}
+      transition={{
+        duration: 0.7,
+        delay: index * 0.12,
+        ease: [0.16, 1, 0.3, 1],
+      }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      {/* giant number watermark */}
+      <div className="absolute -top-8 -left-2 pointer-events-none select-none">
+        <span
+          className="text-[8rem] font-black leading-none tracking-tighter transition-colors duration-500"
+          style={{ color: hovered ? "rgba(255,255,255,0.06)" : "rgba(255,255,255,0.02)" }}
+        >
+          {step.number}
+        </span>
+      </div>
+
+      {/* glass card */}
+      <div
+        className="relative bg-white/[0.04] backdrop-blur-2xl border border-white/[0.08] rounded-3xl p-6 md:p-8 shadow-[0_8px_40px_rgba(0,0,0,0.3)] transition-all duration-500 cursor-pointer overflow-hidden"
+        style={{
+          transform: hovered ? "translateY(-4px)" : "translateY(0)",
+        }}
+      >
+        {/* subtle gradient overlay on hover */}
+        <div
+          className="absolute inset-0 rounded-3xl transition-opacity duration-500 pointer-events-none"
+          style={{
+            background: "linear-gradient(135deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0) 60%)",
+            opacity: hovered ? 1 : 0,
+          }}
+        />
+
+        <div className="relative z-10">
+          {/* top row: icon + tags */}
+          <div className="flex items-start justify-between mb-6">
+            <div
+              className="w-12 h-12 rounded-2xl bg-white/[0.06] backdrop-blur-sm border border-white/[0.1] flex items-center justify-center shadow-sm transition-transform duration-500"
+              style={{ transform: hovered ? "scale(1.08) rotate(-3deg)" : "scale(1)" }}
+            >
+              <Icon className="w-5 h-5 text-white/70" strokeWidth={1.6} />
+            </div>
+            <div className="flex gap-1.5">
+              {step.tags.slice(0, 2).map((tag) => (
+                <span
+                  key={tag}
+                  className="text-[0.58rem] font-medium px-2.5 py-1 rounded-full bg-white/[0.06] text-white/50 border border-white/[0.08] backdrop-blur-sm"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* title */}
+          <h3 className="text-[1.6rem] font-black leading-[0.95] text-white mb-1 tracking-tight">
+            {step.title}
+          </h3>
+          <p className="text-[0.85rem] font-semibold text-white/40 mb-3">
+            {step.subtitle}
+          </p>
+
+          {/* description */}
+          <p className="text-[0.8rem] text-white/50 leading-relaxed mb-5 max-w-sm">
+            {step.description}
+          </p>
+
+          {/* bottom detail line */}
+          <div className="flex items-center gap-3 pt-4 border-t border-white/[0.06]">
+            <span className="text-[0.62rem] font-mono text-white/30 tracking-wide">
+              {step.detail}
+            </span>
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
 
 export function HowItWorksSection() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -60,152 +156,104 @@ export function HowItWorksSection() {
     offset: ["start end", "end start"],
   });
 
-  const lineHeight = useTransform(scrollYProgress, [0.1, 0.9], ["0%", "100%"]);
+  const ribbonY = useTransform(scrollYProgress, [0, 1], ["-10%", "10%"]);
+  const ribbonRotate = useTransform(scrollYProgress, [0, 1], [-5, 5]);
 
   return (
     <section
       ref={containerRef}
-      className="bg-[#1a1a1a] py-24 px-6 md:px-16 overflow-hidden"
+      className="relative bg-[#0f1117] py-28 md:py-36 px-6 md:px-16 overflow-hidden"
     >
-      {/* section label */}
+      {/* parallax ribbon image — same as hero for visual continuity */}
       <motion.div
-        className="flex items-center gap-3 mb-6"
-        initial={{ opacity: 0, x: -20 }}
-        whileInView={{ opacity: 1, x: 0 }}
-        viewport={{ once: true }}
-        transition={{ duration: 0.6 }}
+        className="pointer-events-none absolute inset-0 opacity-[0.06]"
+        style={{ y: ribbonY, rotate: ribbonRotate }}
       >
-        <div className="w-1.5 h-1.5 rounded-full bg-white/30" />
-        <span className="text-[0.65rem] font-medium tracking-widest uppercase text-white/30">
-          How it works
-        </span>
+        <Image
+          src="/hero-ribbon.png"
+          alt=""
+          fill
+          className="object-cover object-center scale-150"
+          sizes="100vw"
+        />
       </motion.div>
 
-      {/* heading */}
-      <motion.h2
-        className="text-[clamp(2.4rem,5vw,4rem)] font-black text-white leading-[0.92] tracking-tight mb-4"
-        initial={{ opacity: 0, y: 32 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true }}
-        transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
-      >
-        From upload
-        <br />
-        <span className="text-white/30">to matched trial</span>
-        <br />
-        in four steps.
-      </motion.h2>
+      {/* decorative glass orbs */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute top-20 right-[10%] w-[300px] h-[300px] rounded-full bg-indigo-500/[0.05] blur-3xl" />
+        <div className="absolute bottom-20 left-[5%] w-[250px] h-[250px] rounded-full bg-cyan-500/[0.04] blur-3xl" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] rounded-full border border-white/[0.04]" />
+      </div>
 
-      <motion.p
-        className="text-white/40 text-[0.85rem] max-w-xs mb-16 leading-relaxed"
-        initial={{ opacity: 0 }}
-        whileInView={{ opacity: 1 }}
-        viewport={{ once: true }}
-        transition={{ delay: 0.2, duration: 0.6 }}
+      {/* watermark */}
+      <div
+        aria-hidden
+        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none select-none"
       >
-        No integrations, no setup fee. Upload a CSV and get ranked trial
-        matches in under 30 seconds.
-      </motion.p>
+        <span className="text-[clamp(5rem,20vw,16rem)] font-black text-white/[0.02] tracking-widest uppercase leading-none whitespace-nowrap">
+          PROCESS
+        </span>
+      </div>
 
-      {/* steps */}
-      <div className="relative max-w-5xl mx-auto">
-        {/* vertical progress line */}
-        <div className="absolute left-[calc(2.5rem)] top-8 bottom-8 w-px bg-white/10 hidden md:block overflow-hidden">
+      <div className="relative z-10 max-w-6xl mx-auto">
+        {/* header */}
+        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-8 mb-20">
           <motion.div
-            className="absolute top-0 left-0 right-0 bg-white/30 origin-top"
-            style={{ height: lineHeight }}
-          />
+            initial={{ opacity: 0, y: 32 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-1.5 h-1.5 rounded-full bg-white/30" />
+              <span className="text-[0.65rem] font-medium tracking-widest uppercase text-white/40">
+                How it works
+              </span>
+            </div>
+            <h2 className="text-[clamp(2.4rem,6vw,5rem)] font-black text-white leading-[0.88] tracking-tight">
+              Four steps.
+              <br />
+              <span className="text-white/30">Zero friction.</span>
+            </h2>
+          </motion.div>
+
+          <motion.p
+            className="max-w-xs text-[0.85rem] text-white/40 leading-relaxed md:pb-2"
+            initial={{ opacity: 0 }}
+            whileInView={{ opacity: 1 }}
+            viewport={{ once: true }}
+            transition={{ delay: 0.2, duration: 0.6 }}
+          >
+            No integrations, no setup fee. Upload a CSV and get ranked trial
+            matches in under 30 seconds.
+          </motion.p>
         </div>
 
-        <div className="flex flex-col gap-12">
-          {steps.map((step, i) => {
-            const Icon = step.icon;
-            return (
-              <motion.div
-                key={step.number}
-                className="flex gap-8 items-start"
-                initial={{ opacity: 0, x: -32 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true, amount: 0.3 }}
-                transition={{
-                  duration: 0.65,
-                  delay: i * 0.1,
-                  ease: [0.16, 1, 0.3, 1],
-                }}
-              >
-                {/* icon node */}
-                <div className="flex-shrink-0 relative z-10">
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center"
-                    style={{ background: `${step.accent}20`, border: `1px solid ${step.accent}40` }}
-                  >
-                    <Icon className="w-4.5 h-4.5" style={{ color: step.accent }} strokeWidth={1.6} />
-                  </div>
-                </div>
-
-                {/* content */}
-                <div className="flex-1 pb-2">
-                  <div className="flex items-center gap-3 mb-2">
-                    <span
-                      className="text-[0.65rem] font-black tracking-widest"
-                      style={{ color: step.accent }}
-                    >
-                      {step.number}
-                    </span>
-                    <div className="flex-1 h-px bg-white/8" />
-                  </div>
-
-                  <h3 className="text-[1.25rem] font-bold text-white mb-2 leading-snug">
-                    {step.title}
-                  </h3>
-                  <p className="text-white/40 text-[0.82rem] leading-relaxed mb-4 max-w-lg">
-                    {step.description}
-                  </p>
-
-                  {/* tags */}
-                  <div className="flex flex-wrap gap-2">
-                    {step.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="text-[0.62rem] font-medium px-2.5 py-1 rounded-full"
-                        style={{
-                          background: `${step.accent}15`,
-                          color: step.accent,
-                          border: `1px solid ${step.accent}30`,
-                        }}
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* detail card — only md+ */}
-                <motion.div
-                  className="hidden lg:flex flex-shrink-0 w-56 flex-col gap-2 p-4 rounded-2xl border border-white/8 bg-white/[0.03] self-start"
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  whileInView={{ opacity: 1, scale: 1 }}
-                  viewport={{ once: true, amount: 0.5 }}
-                  transition={{ duration: 0.5, delay: i * 0.1 + 0.15 }}
-                >
-                  <p className="text-[0.72rem] text-white/35 leading-relaxed">
-                    {step.detail}
-                  </p>
-                </motion.div>
-              </motion.div>
-            );
-          })}
+        {/* step cards — staggered 2x2 grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+          {steps.map((step, i) => (
+            <div
+              key={step.number}
+              style={{ marginTop: i % 2 === 1 ? "3rem" : "0" }}
+            >
+              <StepCard step={step} index={i} />
+            </div>
+          ))}
         </div>
 
-        {/* bottom arrow */}
+        {/* connecting flow indicator */}
         <motion.div
-          className="flex justify-start pl-3 mt-10"
+          className="flex items-center justify-center mt-16 gap-4"
           initial={{ opacity: 0 }}
           whileInView={{ opacity: 1 }}
           viewport={{ once: true }}
           transition={{ delay: 0.5, duration: 0.6 }}
         >
-          <ArrowDown className="w-5 h-5 text-white/20" strokeWidth={1.5} />
+          <div className="w-12 h-px bg-white/10" />
+          <span className="text-[0.6rem] text-white/30 tracking-widest uppercase font-medium">
+            upload → discover → score → review
+          </span>
+          <div className="w-12 h-px bg-white/10" />
         </motion.div>
       </div>
     </section>

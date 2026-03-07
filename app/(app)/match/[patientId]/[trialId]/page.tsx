@@ -11,8 +11,6 @@ import {
   AlertCircle,
   MapPin,
   Building2,
-  Calendar,
-  Users,
   FlaskConical,
   Pill,
   Activity,
@@ -20,10 +18,20 @@ import {
   Target,
   Info,
   ExternalLink,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { cn, getStatusColor, getScoreColor, formatScore } from "@/lib/utils";
 import { use } from "react";
+import { PdfExportButton } from "@/components/match/PdfExportButton";
+import {
+  RadarChart,
+  Radar,
+  PolarGrid,
+  PolarAngleAxis,
+  ResponsiveContainer,
+  Tooltip,
+} from "recharts";
 
 // ─── Score Ring ───────────────────────────────────────────────────────────────
 
@@ -107,9 +115,15 @@ function CriterionRow({
 }) {
   const isInclusion = criterion.type === "INCLUSION";
   const passed = criterion.passed;
-  // For exclusion criteria: failing the criterion = ineligible (passed=false means hit an exclusion)
+  // Unevaluated criteria have one of these reason prefixes (set by matching engine)
+  const isUnevaluated =
+    criterion.reason.startsWith("Cannot evaluate") ||
+    criterion.reason.startsWith("Lab data for") ||
+    criterion.reason.startsWith("Not evaluated") ||
+    criterion.reason.toLowerCase().includes("assumed") ||
+    criterion.reason.toLowerCase().includes("benefit");
   const isProblematic =
-    (isInclusion && !passed) || (!isInclusion && !passed);
+    !isUnevaluated && ((isInclusion && !passed) || (!isInclusion && !passed));
 
   return (
     <motion.div
@@ -118,13 +132,17 @@ function CriterionRow({
       transition={{ delay: index * 0.03 }}
       className={cn(
         "flex items-start gap-3 p-3 rounded-lg border",
-        isProblematic
-          ? "bg-red-50/50 border-red-200/60"
-          : "bg-emerald-50/30 border-emerald-200/40"
+        isUnevaluated
+          ? "bg-amber-50/80 border-amber-200"
+          : isProblematic
+          ? "bg-red-50/80 border-red-200"
+          : "bg-emerald-50/60 border-emerald-200"
       )}
     >
       <div className="mt-0.5 shrink-0">
-        {isProblematic ? (
+        {isUnevaluated ? (
+          <AlertCircle className="h-4 w-4 text-amber-500" />
+        ) : isProblematic ? (
           <XCircle className="h-4 w-4 text-red-500" />
         ) : (
           <CheckCircle2 className="h-4 w-4 text-emerald-500" />
@@ -146,17 +164,100 @@ function CriterionRow({
           <span className="text-[10px] text-muted-foreground uppercase tracking-wider">
             {criterion.category}
           </span>
+          {isUnevaluated && (
+            <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">
+              Needs Review
+            </span>
+          )}
         </div>
         <p className="text-sm text-foreground leading-snug">{criterion.rawText}</p>
         <p
           className={cn(
             "text-xs mt-1",
-            isProblematic ? "text-red-600" : "text-emerald-700"
+            isUnevaluated ? "text-amber-600" : isProblematic ? "text-red-600" : "text-emerald-600"
           )}
         >
           {criterion.reason}
         </p>
       </div>
+    </motion.div>
+  );
+}
+
+// ─── Explainability Radar Chart ───────────────────────────────────────────────
+
+const CATEGORY_LABELS: Record<string, string> = {
+  AGE: "Age",
+  DIAGNOSIS: "Diagnosis",
+  LAB: "Labs",
+  MEDICATION: "Medication",
+  COMORBIDITY: "Comorbidity",
+  PROCEDURE: "Procedure",
+  LIFESTYLE: "Lifestyle",
+  OTHER: "Other",
+};
+
+function ExplainabilityChart({
+  categoryBreakdown,
+}: {
+  categoryBreakdown: Record<string, { total: number; passed: number }>;
+}) {
+  const data = Object.entries(categoryBreakdown)
+    .filter(([, v]) => v.total > 0)
+    .map(([cat, v]) => ({
+      category: CATEGORY_LABELS[cat] ?? cat,
+      score: Math.round((v.passed / v.total) * 100),
+      passed: v.passed,
+      total: v.total,
+    }));
+
+  if (data.length < 3) return null;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.25 }}
+      className="rounded-xl border border-border bg-card shadow-sm p-5"
+    >
+      <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-1">
+        Eligibility Radar
+      </p>
+      <p className="text-xs text-muted-foreground mb-4">
+        Pass rate by criteria category (100 = all criteria met)
+      </p>
+      <ResponsiveContainer width="100%" height={280}>
+        <RadarChart data={data} margin={{ top: 10, right: 30, bottom: 10, left: 30 }}>
+          <PolarGrid stroke="#e5e7eb" />
+          <PolarAngleAxis
+            dataKey="category"
+            tick={{ fontSize: 11, fill: "#6b7280" }}
+          />
+          <Radar
+            name="Pass Rate"
+            dataKey="score"
+            stroke="#6366f1"
+            fill="#6366f1"
+            fillOpacity={0.2}
+            strokeWidth={2}
+            dot={{ r: 3, fill: "#6366f1" }}
+          />
+          <Tooltip
+            content={({ active, payload }) => {
+              if (!active || !payload?.length) return null;
+              const entry = payload[0].payload as { category: string; score: number; passed: number; total: number };
+              return (
+                <div className="rounded-lg border border-border bg-card shadow-lg px-3 py-2 text-xs">
+                  <p className="font-semibold text-foreground">{entry.category}</p>
+                  <p className="text-muted-foreground mt-0.5">
+                    {entry.passed}/{entry.total} criteria met ({entry.score}%)
+                  </p>
+                </div>
+              );
+            }}
+          />
+        </RadarChart>
+      </ResponsiveContainer>
     </motion.div>
   );
 }
@@ -177,7 +278,7 @@ export default function MatchDetailPage({
 
   if (matchDetail === undefined) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center h-[100dvh]">
         <div className="text-center space-y-3">
           <div className="h-8 w-8 rounded-full border-2 border-primary border-t-transparent animate-spin mx-auto" />
           <p className="text-sm text-muted-foreground">Loading match details…</p>
@@ -188,7 +289,7 @@ export default function MatchDetailPage({
 
   if (matchDetail === null) {
     return (
-      <div className="flex items-center justify-center h-screen">
+      <div className="flex items-center justify-center h-[100dvh]">
         <div className="text-center space-y-4">
           <AlertCircle className="h-10 w-10 text-muted-foreground mx-auto" />
           <p className="text-foreground font-semibold">Match not found</p>
@@ -215,6 +316,14 @@ export default function MatchDetailPage({
   const passedInclusions = inclusions.filter((c) => c.passed).length;
   const passedExclusions = exclusions.filter((c) => c.passed).length;
   const failedExclusions = exclusions.filter((c) => !c.passed).length;
+  const assumedCount = matchedCriteria.filter(
+    (c) =>
+      c.reason.startsWith("Cannot evaluate") ||
+      c.reason.startsWith("Lab data for") ||
+      c.reason.startsWith("Not evaluated") ||
+      c.reason.toLowerCase().includes("assumed") ||
+      c.reason.toLowerCase().includes("benefit")
+  ).length;
 
   const categoryBreakdown = matchedCriteria.reduce(
     (acc, c) => {
@@ -228,10 +337,10 @@ export default function MatchDetailPage({
   );
 
   return (
-    <div className="h-screen overflow-y-auto bg-background">
+    <div className="h-[100dvh] overflow-y-auto bg-background">
       {/* Header */}
-      <div className="sticky top-0 z-10 bg-background/95 backdrop-blur border-b border-border px-6 py-4">
-        <div className="flex items-center justify-between max-w-6xl mx-auto">
+      <div className="sticky top-0 z-10 bg-background/90 backdrop-blur border-b border-border shadow-sm px-6 py-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 max-w-6xl mx-auto">
           <div className="flex items-center gap-3">
             <Link
               href={`/match?patient=${patientId}`}
@@ -245,17 +354,47 @@ export default function MatchDetailPage({
               Match Detail
             </span>
           </div>
-          {trial?.nctId && (
-            <a
-              href={`https://clinicaltrials.gov/study/${trial.nctId}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-sm text-primary hover:underline"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              View on ClinicalTrials.gov
-            </a>
-          )}
+          <div className="flex items-center gap-3">
+            <PdfExportButton
+              data={{
+                patient: {
+                  patientCode: patient?.patientCode ?? "Unknown",
+                  demographics: patient?.demographics ?? { age: 0, sex: "Unknown" },
+                  conditions: patient?.conditions ?? [],
+                  location: patient?.location ?? { city: "", state: "", country: "" },
+                },
+                trial: {
+                  nctId: trial?.nctId,
+                  title: trial?.title ?? "Unknown Trial",
+                  sponsor: trial?.sponsor ?? "Unknown",
+                  phase: trial?.phase ?? "N/A",
+                  status: trial?.status ?? "Unknown",
+                  conditions: trial?.conditions ?? [],
+                  locations: trial?.locations ?? [],
+                },
+                match: {
+                  overallScore,
+                  status,
+                  explanation: explanation ?? "",
+                  matchedCriteria: matchedCriteria ?? [],
+                  distance: matchDetail.distance,
+                  nearestSite: matchDetail.nearestSite,
+                },
+              }}
+              className="flex items-center gap-1.5 text-sm text-foreground hover:text-primary transition-colors"
+            />
+            {trial?.nctId && (
+              <a
+                href={`https://clinicaltrials.gov/study/${trial.nctId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 text-sm text-primary hover:underline"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                View on ClinicalTrials.gov
+              </a>
+            )}
+          </div>
         </div>
       </div>
 
@@ -264,10 +403,10 @@ export default function MatchDetailPage({
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          className="grid grid-cols-[1fr_auto_1fr] gap-6 items-center"
+          className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-6 items-center"
         >
           {/* Patient card */}
-          <div className="rounded-2xl border border-border bg-card p-6">
+          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
             <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">
               Patient
             </p>
@@ -285,9 +424,9 @@ export default function MatchDetailPage({
               </div>
             </div>
             <div className="space-y-1.5">
-              {patient?.conditions?.slice(0, 3).map((c) => (
+              {patient?.conditions?.slice(0, 3).map((c, i) => (
                 <p
-                  key={c.code}
+                  key={`cond-${i}-${c.code}`}
                   className="text-xs text-foreground flex items-center gap-1.5"
                 >
                   <span className="h-1.5 w-1.5 rounded-full bg-primary/60 shrink-0" />
@@ -304,7 +443,7 @@ export default function MatchDetailPage({
           </div>
 
           {/* Score ring */}
-          <div className="flex flex-col items-center gap-3">
+          <div className="flex flex-col items-center gap-3 order-first md:order-none">
             <ScoreRing score={overallScore} size={130} />
             <span
               className={cn(
@@ -323,7 +462,7 @@ export default function MatchDetailPage({
           </div>
 
           {/* Trial card */}
-          <div className="rounded-2xl border border-border bg-card p-6">
+          <div className="rounded-2xl border border-border bg-card shadow-sm p-6">
             <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">
               Clinical Trial
             </p>
@@ -361,11 +500,11 @@ export default function MatchDetailPage({
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.15 }}
-            className="rounded-xl border border-blue-200 bg-blue-50/50 p-5 flex gap-3"
+            className="rounded-xl border border-blue-200 bg-blue-50 p-5 flex gap-3"
           >
-            <Info className="h-4 w-4 text-blue-500 mt-0.5 shrink-0" />
+            <Info className="h-4 w-4 text-blue-700 mt-0.5 shrink-0" />
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 mb-1">
+              <p className="text-xs font-semibold uppercase tracking-wider text-blue-700 mb-1">
                 Eligibility Summary
               </p>
               <p className="text-sm text-blue-900 leading-relaxed">{explanation}</p>
@@ -378,29 +517,35 @@ export default function MatchDetailPage({
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="grid grid-cols-4 gap-4"
+          className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4"
         >
           {[
             {
               label: "Inclusion Met",
               value: `${passedInclusions}/${inclusions.length}`,
-              color: "text-emerald-600",
+              color: "text-emerald-700",
               bg: "bg-emerald-50 border-emerald-200",
             },
             {
               label: "Exclusion Passed",
               value: `${passedExclusions}/${exclusions.length}`,
-              color: "text-blue-600",
+              color: "text-blue-700",
               bg: "bg-blue-50 border-blue-200",
             },
             {
               label: "Exclusions Failed",
               value: String(failedExclusions),
-              color: failedExclusions > 0 ? "text-red-600" : "text-emerald-600",
+              color: failedExclusions > 0 ? "text-red-700" : "text-emerald-700",
               bg:
                 failedExclusions > 0
                   ? "bg-red-50 border-red-200"
                   : "bg-emerald-50 border-emerald-200",
+            },
+            {
+              label: "Assumed",
+              value: String(assumedCount),
+              color: assumedCount > 0 ? "text-amber-700" : "text-muted-foreground",
+              bg: assumedCount > 0 ? "bg-amber-50 border-amber-200" : "bg-muted/50 border-border",
             },
             {
               label: "Overall Score",
@@ -423,13 +568,16 @@ export default function MatchDetailPage({
           ))}
         </motion.div>
 
+        {/* Explainability radar chart */}
+        <ExplainabilityChart categoryBreakdown={categoryBreakdown} />
+
         {/* Category breakdown */}
         {Object.keys(categoryBreakdown).length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.25 }}
-            className="rounded-xl border border-border bg-card p-5"
+            className="rounded-xl border border-border bg-card shadow-sm p-5"
           >
             <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-4">
               Criteria by Category
@@ -447,7 +595,7 @@ export default function MatchDetailPage({
                         {stats.passed}/{stats.total}
                       </span>
                     </div>
-                    <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
+                      <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
                       <motion.div
                         className="h-full rounded-full"
                         style={{
@@ -518,7 +666,7 @@ export default function MatchDetailPage({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.4 }}
-            className="rounded-xl border border-border bg-secondary/20 p-5"
+            className="rounded-xl border border-border bg-muted/30 p-5"
           >
             <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3">
               Full Eligibility Text
@@ -535,7 +683,7 @@ export default function MatchDetailPage({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.45 }}
-            className="rounded-xl border border-border bg-card p-5"
+            className="rounded-xl border border-border bg-card shadow-sm p-5"
           >
             <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-3 flex items-center gap-2">
               <MapPin className="h-3.5 w-3.5" />
@@ -549,7 +697,7 @@ export default function MatchDetailPage({
                     "text-xs rounded-lg border p-3",
                     matchDetail.nearestSite?.includes(loc.facility)
                       ? "border-primary/40 bg-primary/5"
-                      : "border-border bg-secondary/20"
+                      : "border-border bg-muted/30"
                   )}
                 >
                   <p className="font-medium text-foreground">{loc.facility}</p>
@@ -558,7 +706,7 @@ export default function MatchDetailPage({
                     {loc.state ? `, ${loc.state}` : ""} · {loc.country}
                   </p>
                   {matchDetail.nearestSite?.includes(loc.facility) && (
-                    <p className="text-primary font-semibold mt-1 flex items-center gap-1">
+                    <p className="text-primary font-semibold mt-1 flex items-center gap-1 text-xs">
                       <MapPin className="h-2.5 w-2.5" />
                       Nearest site · {matchDetail.distance} km
                     </p>

@@ -14,13 +14,29 @@ import {
   MapPin,
   TestTube,
   Pill,
-  Activity,
+  FileText,
+  Sparkles,
 } from "lucide-react";
 import Link from "next/link";
-import { useState, useRef } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Id } from "@/convex/_generated/dataModel";
+import { CsvImportModal } from "@/components/patients/CsvImportModal";
+import { PdfImportModal } from "@/components/patients/PdfImportModal";
+import { ClinicalNotesModal } from "@/components/patients/ClinicalNotesModal";
+
+type ImportPatient = {
+  patientCode: string;
+  demographics: { age: number; sex: string; ethnicity?: string };
+  conditions: Array<{ code: string; name: string; status: string }>;
+  medications: Array<{ name: string; dosage?: string; frequency?: string }>;
+  labResults: Array<{ test: string; value: number; unit: string; date?: string; refMin?: number; refMax?: number }>;
+  vitalSigns?: Array<{ type: string; value: number; unit: string }>;
+  allergies?: string[];
+  smokingStatus?: string;
+  location: { city: string; state: string; country: string; lat?: number; lng?: number };
+  confidence?: "Complete" | "Partial" | "Sparse";
+};
 
 type Patient = {
   _id: Id<"patients">;
@@ -32,17 +48,14 @@ type Patient = {
   location: { city: string; state: string; country: string };
 };
 
-const SAMPLE_CSV = `patientCode,age,sex,condition1,medication1,hba1c,city,state
-PT-UPLOAD-001,48,Male,Type 2 Diabetes Mellitus,Metformin,8.1,Chicago,IL
-PT-UPLOAD-002,35,Female,Rheumatoid Arthritis,Methotrexate,,Seattle,WA`;
-
 export default function PatientsPage() {
   const patients = useQuery(api.patients.listAll);
-  const createPatient = useAction(api.patients.bulkCreate);
+  const createPatients = useAction(api.patients.bulkCreate);
   const [search, setSearch] = useState("");
-  const [uploading, setUploading] = useState(false);
   const [selected, setSelected] = useState<Patient | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [pdfImportOpen, setPdfImportOpen] = useState(false);
+  const [clinicalNotesOpen, setClinicalNotesOpen] = useState(false);
 
   const filtered =
     patients?.filter(
@@ -54,33 +67,15 @@ export default function PatientsPage() {
         p.location.city.toLowerCase().includes(search.toLowerCase())
     ) ?? [];
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    try {
-      const text = await file.text();
-      const parsed = parsePatientCSV(text);
-      if (parsed.length === 0) {
-        toast.error("No valid patient records found in file");
-        return;
-      }
-      const result = await createPatient({ patients: parsed });
-      toast.success(`Imported ${result.created} patients`);
-    } catch (err) {
-      toast.error("Import failed: " + String(err));
-    } finally {
-      setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
+  const handleImport = async (parsedPatients: ImportPatient[]) => {
+    const patients = parsedPatients.map(({ confidence, ...rest }) => rest);
+    return await createPatients({ patients });
   };
 
   return (
-    <div className="flex h-screen">
-      {/* Left Panel */}
+    <div className="flex h-[100dvh]">
       <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="border-b border-border bg-card px-8 py-5">
+        <div className="border-b border-border bg-card px-8 py-5 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="font-display text-2xl font-bold text-foreground">
@@ -92,24 +87,26 @@ export default function PatientsPage() {
             </div>
             <div className="flex gap-3">
               <button
-                onClick={() => fileRef.current?.click()}
-                disabled={uploading}
-                className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium hover:bg-secondary transition-colors disabled:opacity-50"
+                onClick={() => setClinicalNotesOpen(true)}
+                className="flex items-center gap-2 rounded-lg border border-violet-300 bg-violet-50 px-4 py-2 text-sm font-medium text-violet-700 hover:bg-violet-100 transition-all duration-200 cursor-pointer"
               >
-                {uploading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Upload className="h-4 w-4" />
-                )}
+                <Sparkles className="h-4 w-4" />
+                AI Profile
+              </button>
+              <button
+                onClick={() => setPdfImportOpen(true)}
+                className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/10 transition-all duration-200 cursor-pointer"
+              >
+                <FileText className="h-4 w-4" />
+                Import PDF
+              </button>
+              <button
+                onClick={() => setImportModalOpen(true)}
+                className="flex items-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary transition-all duration-200 cursor-pointer"
+              >
+                <Upload className="h-4 w-4" />
                 Import CSV
               </button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".csv,.json"
-                className="hidden"
-                onChange={handleFileUpload}
-              />
               <Link
                 href="/match"
                 className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
@@ -119,26 +116,24 @@ export default function PatientsPage() {
               </Link>
             </div>
           </div>
-          {/* Search */}
           <div className="relative mt-4">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <input
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/50" />
+            <input aria-label="Search patients"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by code, condition, location…"
-              className="w-full rounded-lg border border-border bg-background pl-10 pr-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
+              placeholder="Search by code, condition, location..."
+              className="w-full rounded-lg border border-border bg-background pl-10 pr-4 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all"
             />
           </div>
         </div>
 
-        {/* Patient List */}
         <div className="flex-1 overflow-y-auto p-6">
           {!patients ? (
             <div className="flex items-center justify-center h-64">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
           ) : patients.length === 0 ? (
-            <EmptyState />
+            <EmptyState onImport={() => setImportModalOpen(true)} />
           ) : (
             <div className="space-y-2">
               {filtered.map((patient, i) => (
@@ -149,13 +144,13 @@ export default function PatientsPage() {
                   transition={{ delay: i * 0.03 }}
                   onClick={() => setSelected(patient as Patient)}
                   className={cn(
-                    "flex items-center gap-4 rounded-xl border p-4 cursor-pointer transition-all hover:shadow-sm",
+                    "flex items-center gap-4 rounded-xl border p-4 cursor-pointer transition-all duration-200",
                     selected?._id === patient._id
                       ? "border-primary/40 bg-primary/5"
-                      : "border-border bg-card hover:border-border/80 hover:bg-secondary/30"
+                      : "border-border bg-card hover:border-primary/20 hover:shadow-sm"
                   )}
                 >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary font-bold font-display text-sm shrink-0">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 text-primary font-bold font-display text-sm shrink-0">
                     {patient.patientCode.slice(-3)}
                   </div>
                   <div className="flex-1 min-w-0">
@@ -163,7 +158,7 @@ export default function PatientsPage() {
                       <p className="font-semibold text-sm text-foreground">
                         {patient.patientCode}
                       </p>
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-xs text-muted-foreground/60">
                         {patient.demographics.age}y {patient.demographics.sex}
                       </span>
                     </div>
@@ -174,7 +169,7 @@ export default function PatientsPage() {
                         .join(" · ")}
                     </p>
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-muted-foreground shrink-0">
+                  <div className="flex items-center gap-3 text-xs text-muted-foreground/50 shrink-0">
                     <span className="flex items-center gap-1">
                       <TestTube className="h-3 w-3" />
                       {patient.labResults.length} labs
@@ -188,7 +183,7 @@ export default function PatientsPage() {
                       {patient.location.city}, {patient.location.state}
                     </span>
                   </div>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground/30 shrink-0" />
+                  <ChevronRight className="h-4 w-4 text-muted-foreground/20 shrink-0" />
                 </motion.div>
               ))}
             </div>
@@ -196,7 +191,6 @@ export default function PatientsPage() {
         </div>
       </div>
 
-      {/* Right Panel: Patient Detail */}
       <AnimatePresence>
         {selected && (
           <motion.aside
@@ -204,7 +198,7 @@ export default function PatientsPage() {
             animate={{ width: 380, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
             transition={{ type: "spring", bounce: 0, duration: 0.3 }}
-            className="border-l border-border bg-card overflow-y-auto shrink-0"
+            className="border-l border-border bg-card overflow-y-auto shrink-0 shadow-xl"
           >
             <PatientDetail
               patient={selected}
@@ -213,6 +207,22 @@ export default function PatientsPage() {
           </motion.aside>
         )}
       </AnimatePresence>
+
+      <CsvImportModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        onImport={handleImport}
+      />
+
+      <PdfImportModal
+        open={pdfImportOpen}
+        onClose={() => setPdfImportOpen(false)}
+      />
+
+      <ClinicalNotesModal
+        open={clinicalNotesOpen}
+        onClose={() => setClinicalNotesOpen(false)}
+      />
     </div>
   );
 }
@@ -240,7 +250,7 @@ function PatientDetail({
         </div>
         <button
           onClick={onClose}
-          className="rounded-full p-1.5 hover:bg-secondary transition-colors"
+          className="rounded-full p-1.5 hover:bg-secondary transition-colors cursor-pointer"
         >
           <X className="h-4 w-4 text-muted-foreground" />
         </button>
@@ -254,20 +264,20 @@ function PatientDetail({
 
       <Section title="Conditions">
         <div className="space-y-1.5">
-          {patient.conditions.map((c) => (
-            <div key={c.code} className="flex items-center gap-2">
+          {patient.conditions.map((c, i) => (
+            <div key={`cond-${i}-${c.code}`} className="flex items-center gap-2">
               <div
                 className={cn(
-                  "h-1.5 w-1.5 rounded-full",
+                  "h-1.5 w-1.5 rounded-full shrink-0",
                   c.status === "active"
-                    ? "bg-red-400"
+                    ? "bg-red-500"
                     : c.status === "chronic"
-                    ? "bg-amber-400"
-                    : "bg-emerald-400"
+                    ? "bg-amber-500"
+                    : "bg-emerald-500"
                 )}
               />
               <span className="text-sm text-foreground">{c.name}</span>
-              <span className="ml-auto text-xs text-muted-foreground capitalize">
+              <span className="ml-auto text-xs text-muted-foreground/50 capitalize">
                 {c.status}
               </span>
             </div>
@@ -281,7 +291,7 @@ function PatientDetail({
             <div key={i} className="flex items-center justify-between">
               <span className="text-sm text-foreground">{m.name}</span>
               {m.dosage && (
-                <span className="text-xs text-muted-foreground">{m.dosage}</span>
+                <span className="text-xs text-muted-foreground/50">{m.dosage}</span>
               )}
             </div>
           ))}
@@ -316,10 +326,12 @@ function Section({
 }) {
   return (
     <div>
-      <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-2">
+      <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60 mb-2">
         {title}
       </p>
-      {children}
+      <div className="rounded-lg border border-border bg-muted/40 p-3">
+        {children}
+      </div>
     </div>
   );
 }
@@ -334,11 +346,11 @@ function LabRow({
     (lab.refMin !== undefined && lab.value < lab.refMin);
   return (
     <div className="flex items-center justify-between">
-      <span className="text-sm text-foreground">{lab.test}</span>
+      <span className="text-sm text-foreground/80">{lab.test}</span>
       <span
         className={cn(
           "text-sm font-medium",
-          isAbnormal ? "text-red-500" : "text-foreground"
+          isAbnormal ? "text-red-600" : "text-foreground"
         )}
       >
         {lab.value} {lab.unit}
@@ -347,53 +359,23 @@ function LabRow({
   );
 }
 
-function EmptyState() {
+function EmptyState({ onImport }: { onImport: () => void }) {
   return (
     <div className="flex flex-col items-center justify-center h-64 text-center">
-      <div className="rounded-full bg-secondary p-4 mb-3">
-        <Users className="h-8 w-8 text-muted-foreground/50" />
+      <div className="rounded-full bg-secondary border border-border p-4 mb-3">
+        <Users className="h-8 w-8 text-muted-foreground/30" />
       </div>
       <p className="font-medium text-foreground">No patients yet</p>
       <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-        Upload a CSV file or load the demo dataset from the Dashboard
+        Import patient data via CSV to get started
       </p>
+      <button
+        onClick={onImport}
+        className="mt-4 flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
+      >
+        <Upload className="h-4 w-4" />
+        Import CSV
+      </button>
     </div>
   );
-}
-
-function parsePatientCSV(csv: string) {
-  const lines = csv.trim().split("\n");
-  if (lines.length < 2) return [];
-  const headers = lines[0].split(",").map((h) => h.trim().toLowerCase());
-  const patients = [];
-  for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(",").map((c) => c.trim());
-    const row: Record<string, string> = {};
-    headers.forEach((h, idx) => (row[h] = cols[idx] ?? ""));
-    if (!row.patientcode && !row["patient code"]) continue;
-    patients.push({
-      patientCode: row.patientcode || row["patient code"] || `PT-${i}`,
-      demographics: {
-        age: parseInt(row.age) || 40,
-        sex: row.sex || "Unknown",
-        ethnicity: row.ethnicity || undefined,
-      },
-      conditions: row.condition1
-        ? [{ code: "X00", name: row.condition1, status: "active" }]
-        : [],
-      medications: row.medication1
-        ? [{ name: row.medication1 }]
-        : [],
-      labResults: row.hba1c
-        ? [{ test: "HbA1c", value: parseFloat(row.hba1c), unit: "%" }]
-        : [],
-      smokingStatus: row.smoking || undefined,
-      location: {
-        city: row.city || "Unknown",
-        state: row.state || "Unknown",
-        country: row.country || "US",
-      },
-    });
-  }
-  return patients;
 }

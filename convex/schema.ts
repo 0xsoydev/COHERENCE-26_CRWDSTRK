@@ -131,6 +131,7 @@ export default defineSchema({
     failedRequired: v.number(),
     metRequired: v.number(),
     totalCriteria: v.number(),
+    assumedCount: v.optional(v.number()),
     missingData: v.array(v.string()),
     explanation: v.string(),
     distance: v.optional(v.number()),

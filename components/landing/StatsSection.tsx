@@ -78,7 +78,7 @@ function AnimatedCounter({
 
   return (
     <span
-      className="text-[clamp(3rem,6vw,5rem)] font-black leading-none tracking-tight tabular-nums"
+      className="text-[clamp(1.6rem,3.5vw,3.2rem)] font-black leading-none tracking-tight tabular-nums whitespace-nowrap"
       style={{ color: accent }}
     >
       {count.toLocaleString()}
@@ -107,7 +107,7 @@ export function StatsSection() {
         transition={{ duration: 0.6 }}
       >
         <div className="w-1.5 h-1.5 rounded-full bg-white/30" />
-        <span className="text-[0.65rem] font-medium tracking-widest uppercase text-white/30">
+        <span className="text-[0.65rem] font-medium tracking-widest uppercase text-white/60">
           By the numbers
         </span>
       </motion.div>
@@ -120,18 +120,18 @@ export function StatsSection() {
         transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
       >
         Built for speed.
-        <span className="text-white/25"> Designed for accuracy.</span>
+        <span className="text-white/60"> Designed for accuracy.</span>
       </motion.h2>
 
       {/* stats grid */}
       <div
         ref={ref}
-        className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-white/8 rounded-3xl overflow-hidden max-w-5xl mx-auto mb-20"
+        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-px bg-white/8 rounded-3xl overflow-hidden max-w-5xl mx-auto mb-20"
       >
         {stats.map((s, i) => (
           <motion.div
             key={s.label}
-            className="bg-[#1a1a1a] p-8 flex flex-col gap-3"
+            className="bg-[#1a1a1a] p-8 flex flex-col gap-3 min-w-0 overflow-hidden"
             initial={{ opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, amount: 0.2 }}
@@ -147,7 +147,7 @@ export function StatsSection() {
               <p className="text-white text-[0.82rem] font-semibold leading-snug">
                 {s.label}
               </p>
-              <p className="text-white/30 text-[0.72rem] mt-0.5">{s.sublabel}</p>
+              <p className="text-white/60 text-[0.72rem] mt-0.5">{s.sublabel}</p>
             </div>
           </motion.div>
         ))}
@@ -156,7 +156,7 @@ export function StatsSection() {
       {/* powered by logos */}
       <div className="max-w-5xl mx-auto">
         <motion.p
-          className="text-center text-[0.62rem] text-white/20 tracking-widest uppercase mb-6"
+          className="text-center text-[0.62rem] text-white/50 tracking-widest uppercase mb-6"
           initial={{ opacity: 0 }}
           whileInView={{ opacity: 1 }}
           viewport={{ once: true }}
@@ -168,7 +168,7 @@ export function StatsSection() {
           {logos.map((logo, i) => (
             <motion.span
               key={logo}
-              className="text-[0.78rem] font-semibold text-white/20 tracking-wide"
+              className="text-[0.78rem] font-semibold text-white/50 tracking-wide"
               initial={{ opacity: 0 }}
               whileInView={{ opacity: 1 }}
               viewport={{ once: true }}

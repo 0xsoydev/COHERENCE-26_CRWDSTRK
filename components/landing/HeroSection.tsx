@@ -57,49 +57,42 @@ const doctorCard = {
 
 export function HeroSection() {
   return (
-    <div className="relative min-h-screen bg-[#DFE2E9]">
+    <div className="relative min-h-[100dvh] bg-[#DFE2E9]">
 
       {/* ── WHITE BORDER OVERLAY — absolute inside hero only ── */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-5 z-40 rounded-2xl border-[6px] border-white"
+        className="pointer-events-none absolute inset-3 md:inset-5 z-40 rounded-[1rem] md:rounded-2xl border-[4px] md:border-[6px] border-white"
       />
 
       {/* ── Navbar lives here so it's scoped to the hero ── */}
       <Navbar />
 
-      <section className="relative min-h-screen overflow-hidden bg-[#DFE2E9] flex flex-col">
+      <section className="relative min-h-[100dvh] overflow-hidden bg-[#DFE2E9] flex flex-col">
 
-      {/* ── ribbon image — full height of hero, right-aligned ── */}
+      {/* ── ribbon image — full-bleed behind hero ── */}
       <div
         aria-hidden
-        className="pointer-events-none absolute right-[5%] top-0 w-[62%] h-full"
+        className="pointer-events-none absolute inset-0"
       >
         <Image
           src="/hero-ribbon.png"
           alt=""
           fill
           priority
-          className="object-cover object-left-top scale-125"
-          sizes="58vw"
+          className="object-cover object-center"
+          sizes="100vw"
         />
       </div>
 
-      {/* ── label above title ── */}
-      <div className="relative mt-28 ml-10 flex items-center gap-1.5 text-[11px] text-slate-400 font-medium tracking-wide">
-        <span className="w-1 h-1 rounded-full bg-primary" />
-        Personalised treatment plans
-        <span className="w-1 h-1 rounded-full bg-slate-300 ml-1" />
-      </div>
-
       {/* ── giant headline ── */}
-      <div className="relative mt-4 px-10 max-w-[750px]">
-        <h1 className="font-black leading-[0.92] tracking-tight text-slate-900 text-[clamp(3rem,8vw,6.5rem)] uppercase">
-          AI-POWERED
+      <div className="relative mt-40 md:mt-48 px-10 md:px-16 max-w-[750px] z-10">
+        <h1 className="font-bold leading-[0.92] tracking-wide text-slate-900 text-[clamp(3rem,8vw,6.5rem)]" style={{ fontFamily: "var(--font-nunito-sans), sans-serif" }}>
+          <span className="whitespace-nowrap">Ai-Powered</span>
           <br />
-          <span className="inline-flex items-center gap-4">
+          <span className="inline-flex items-center gap-4 whitespace-nowrap">
             {/* avatar stack inline */}
-            <span className="inline-flex items-center -space-x-3 align-middle">
+            <span className="inline-flex items-center -space-x-3 align-middle flex-shrink-0">
               {["bg-rose-300", "bg-sky-300", "bg-amber-300"].map((c, i) => (
                 <span
                   key={i}
@@ -109,67 +102,53 @@ export function HeroSection() {
                 </span>
               ))}
             </span>
-            MEDICINE:
+            <span className="italic font-thin" style={{ fontFamily: "var(--font-instrument-serif), serif" }}>Clinical</span> Trials
           </span>
           <br />
-          REDEFINING
+          Redefining
           <br />
-          HEALTHCARE
+          <span className="inline-flex items-center gap-4">
+            <span className="italic font-thin" style={{ fontFamily: "var(--font-instrument-serif), serif" }}>Healthcare</span>
+            {/* circular spinning badge */}
+            <span className="hidden md:inline-flex relative w-28 h-28 flex-shrink-0 rounded-full border border-slate-300 bg-white/60 backdrop-blur-sm items-center justify-center shadow-sm align-middle">
+              <svg viewBox="0 0 96 96" className="w-24 h-24 animate-spin-slow">
+                <defs>
+                  <path
+                    id="circle-path"
+                    d="M 48,48 m -30,0 a 30,30 0 1,1 60,0 a 30,30 0 1,1 -60,0"
+                  />
+                </defs>
+                <text className="fill-slate-400 text-[7px]" letterSpacing="3">
+                  <textPath href="#circle-path">
+                    Emotional • Dynamic • Autonomous •{" "}
+                  </textPath>
+                </text>
+              </svg>
+              <span className="absolute inset-0 flex items-center justify-center">
+                <Heart className="w-7 h-7 text-primary" />
+              </span>
+            </span>
+          </span>
         </h1>
       </div>
 
       {/* ── subline bottom-left of headline ── */}
-      <p className="relative mt-4 ml-10 max-w-[220px] text-xs text-slate-500 leading-relaxed">
+      <p className="relative mt-6 ml-10 md:ml-16 max-w-[220px] text-xs text-slate-600 leading-relaxed">
         With AI-powered diagnostics, we aim to enhance the accuracy and
         efficiency of disease detection
       </p>
 
-      {/* ── circular badge (left side) ── */}
-      <div className="absolute left-[-20px] top-[46%] w-24 h-24 rounded-full border border-slate-300 bg-white/60 backdrop-blur-sm flex items-center justify-center shadow-sm">
-        <div className="text-center">
-          <div className="relative w-full h-full">
-            {/* rotating text ring */}
-            <svg viewBox="0 0 96 96" className="w-20 h-20 animate-spin-slow">
-              <defs>
-                <path
-                  id="circle-path"
-                  d="M 48,48 m -30,0 a 30,30 0 1,1 60,0 a 30,30 0 1,1 -60,0"
-                />
-              </defs>
-              <text className="fill-slate-400 text-[7px]" letterSpacing="3">
-                <textPath href="#circle-path">
-                  Emotional • Dynamic • Autonomous •{" "}
-                </textPath>
-              </text>
-            </svg>
-            <div className="absolute inset-0 flex items-center justify-center">
-              <Heart className="w-5 h-5 text-primary" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── "the future is now / unlock the potential" tag ── */}
-      <div className="absolute right-[38%] top-[54%] flex items-center gap-2 bg-white/70 backdrop-blur-sm border border-white/60 rounded-full px-3 py-1.5 shadow-sm">
-        <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-        <span className="text-[11px] text-slate-500 font-medium">
-          The future is now —
-        </span>
-        <span className="text-[11px] text-primary font-semibold">
-          unlock the potential of ai
-        </span>
-      </div>
 
       {/* ── resource list (top right) ── */}
-      <div className="absolute right-8 top-[38%] flex flex-col gap-1 min-w-[180px]">
+      <div className="hidden xl:flex absolute right-8 top-[38%] flex-col gap-1 min-w-[180px]">
         {resources.map(({ label, index }) => (
           <div
             key={index}
             className="flex items-center justify-between gap-4 group cursor-pointer"
           >
-            <span className="text-[11px] text-slate-400 font-mono">
+            <span className="text-[11px] text-slate-600 font-mono">
               {label} /{" "}
-              <span className="text-slate-500 font-semibold">{index}</span>
+              <span className="text-slate-600 font-semibold">{index}</span>
             </span>
             <div className="flex-1 h-px bg-slate-200 group-hover:bg-primary transition-colors" />
             <ChevronRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-primary transition-colors" />
@@ -183,12 +162,12 @@ export function HeroSection() {
         className="absolute bottom-8 left-0 right-0 text-center pointer-events-none select-none"
       >
         <span className="text-[clamp(4rem,14vw,10rem)] font-black text-slate-200/60 tracking-widest uppercase leading-none">
-          FUTURE
+          LUMEN LABS
         </span>
       </div>
 
       {/* ── Doctor card (bottom left) ── */}
-      <div className="absolute bottom-16 left-8 bg-white/90 backdrop-blur-md border border-white/80 rounded-2xl shadow-lg p-4 w-[240px]">
+      <div className="hidden lg:block absolute bottom-16 left-16 bg-white/30 backdrop-blur-xl border border-white/50 rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.12)] p-4 w-[240px]">
         {/* header */}
         <div className="flex items-center gap-2 mb-3">
           <div className="w-9 h-9 rounded-full bg-amber-200 flex items-center justify-center text-amber-700 text-xs font-bold flex-shrink-0">
@@ -198,7 +177,7 @@ export function HeroSection() {
             <p className="text-[12px] font-semibold text-slate-900 leading-tight">
               {doctorCard.name}
             </p>
-            <p className="text-[10px] text-slate-400">{doctorCard.role}</p>
+            <p className="text-[10px] text-slate-600">{doctorCard.role}</p>
           </div>
           <Search className="w-4 h-4 text-slate-300 ml-auto flex-shrink-0" />
         </div>
@@ -207,7 +186,7 @@ export function HeroSection() {
           {doctorCard.tabs.map(({ label, icon: Icon, body }) => (
             <div
               key={label}
-              className="bg-slate-50 rounded-xl p-2.5 border border-slate-100"
+              className="bg-white/90 rounded-xl p-2.5 border border-white/80"
             >
               <div className="flex items-center gap-1 mb-1">
                 <Icon className="w-3 h-3 text-primary" />
@@ -215,7 +194,7 @@ export function HeroSection() {
                   {label}
                 </span>
               </div>
-              <p className="text-[9.5px] text-slate-400 leading-snug">{body}</p>
+              <p className="text-[9.5px] text-slate-600 leading-snug">{body}</p>
             </div>
           ))}
         </div>
@@ -223,26 +202,15 @@ export function HeroSection() {
         <div className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-red-500 border-2 border-white" />
       </div>
 
-      {/* ── Social icons (bottom-left corner) ── */}
-      <div className="absolute bottom-6 left-8 flex items-center gap-2">
-        {["tw", "fb", "ig"].map((s) => (
-          <button
-            key={s}
-            className="w-7 h-7 rounded-full border border-slate-300 bg-white/70 flex items-center justify-center text-slate-500 hover:text-primary hover:border-primary transition-colors text-[9px] font-bold"
-          >
-            {s === "tw" ? "𝕏" : s === "fb" ? "f" : "◎"}
-          </button>
-        ))}
-      </div>
 
       {/* ── Discover more arrow (bottom-center) ── */}
       <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1">
-        <span className="text-[10px] text-slate-400 font-medium tracking-wide">
+        <span className="text-[10px] text-slate-600 font-medium tracking-wide">
           Discover more
         </span>
         <div className="w-6 h-6 rounded-full border border-slate-300 flex items-center justify-center animate-bounce">
           <svg
-            className="w-3 h-3 text-slate-400"
+            className="w-3 h-3 text-slate-600"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
@@ -258,11 +226,12 @@ export function HeroSection() {
       </div>
 
       {/* ── Feature cards (bottom right) ── */}
-      <div className="absolute bottom-12 right-6 flex flex-col gap-2 w-[260px]">
+      <div className="hidden lg:flex absolute bottom-12 right-14 flex-col gap-2 w-[260px]">
+        <div className="bg-white/30 backdrop-blur-xl border border-white/50 rounded-3xl shadow-[0_8px_32px_rgba(0,0,0,0.12)] p-3 flex flex-col gap-2">
         {features.map(({ icon: Icon, title, desc, tags }) => (
           <div
             key={title}
-            className="bg-white/90 backdrop-blur-md border border-white/80 rounded-2xl shadow-md p-3.5"
+            className="bg-white/50 backdrop-blur-md border border-white/60 rounded-2xl shadow-sm p-3.5"
           >
             <div className="flex items-start justify-between mb-1">
               <div className="flex items-center gap-2">
@@ -275,12 +244,12 @@ export function HeroSection() {
               </div>
               <Minus className="w-3.5 h-3.5 text-slate-300 flex-shrink-0 mt-0.5" />
             </div>
-            <p className="text-[10px] text-slate-400 leading-snug mb-2">{desc}</p>
+            <p className="text-[10px] text-slate-600 leading-snug mb-2">{desc}</p>
             <div className="flex flex-wrap gap-1">
               {tags.map((t) => (
                 <span
                   key={t}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-[9px] text-slate-500 font-medium"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-[9px] text-slate-600 font-medium"
                 >
                   <MapPin className="w-2.5 h-2.5" />
                   {t}
@@ -289,24 +258,9 @@ export function HeroSection() {
             </div>
           </div>
         ))}
+        </div>
       </div>
 
-      {/* ── expand icon bottom-right corner ── */}
-      <button className="absolute bottom-4 right-4 w-8 h-8 rounded-lg bg-slate-900/80 backdrop-blur-sm flex items-center justify-center text-white hover:bg-slate-700 transition-colors shadow-md">
-        <svg
-          className="w-4 h-4"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"
-          />
-        </svg>
-      </button>
       </section>
     </div>
   );

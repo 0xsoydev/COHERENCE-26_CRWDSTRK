@@ -7,11 +7,9 @@ import {
   FlaskConical,
   Search,
   MapPin,
-  Calendar,
   ChevronRight,
   Loader2,
   Download,
-  RefreshCw,
   Building,
   CheckCircle2,
   XCircle,
@@ -72,11 +70,11 @@ export default function TrialsPage() {
   const selectedTrial = trials?.find((t) => t._id === selected);
 
   return (
-    <div className="flex h-screen">
+    <div className="flex h-[100dvh]">
       {/* Main content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="border-b border-border bg-card px-8 py-5">
+        <div className="border-b border-border bg-card px-8 py-5 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="font-display text-2xl font-bold text-foreground">
@@ -91,7 +89,7 @@ export default function TrialsPage() {
               <select
                 value={importCondition}
                 onChange={(e) => setImportCondition(e.target.value)}
-                className="rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 appearance-none cursor-pointer"
               >
                 {CONDITIONS.map((c) => (
                   <option key={c}>{c}</option>
@@ -100,7 +98,7 @@ export default function TrialsPage() {
               <button
                 onClick={handleImport}
                 disabled={importing}
-                className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-2 text-sm font-medium hover:bg-secondary transition-colors disabled:opacity-50"
+                className="flex items-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary transition-all duration-200 disabled:opacity-50 cursor-pointer"
               >
                 {importing ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -115,12 +113,12 @@ export default function TrialsPage() {
           {/* Search + Filters */}
           <div className="flex items-center gap-3 mt-4">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <input
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/50" />
+              <input aria-label="Search trials"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search trials by title, sponsor, condition…"
-                className="w-full rounded-lg border border-border bg-background pl-10 pr-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
+                className="w-full rounded-lg border border-border bg-background pl-10 pr-4 py-2 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all"
               />
             </div>
             <div className="flex gap-1.5">
@@ -129,10 +127,10 @@ export default function TrialsPage() {
                   key={p}
                   onClick={() => setPhase(p)}
                   className={cn(
-                    "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
+                    "rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-150 cursor-pointer",
                     phase === p
                       ? "bg-primary text-primary-foreground"
-                      : "bg-secondary text-muted-foreground hover:text-foreground"
+                      : "bg-secondary text-muted-foreground hover:text-foreground hover:bg-muted border border-border"
                   )}
                 >
                   {p}
@@ -151,7 +149,7 @@ export default function TrialsPage() {
           ) : filtered.length === 0 ? (
             <EmptyState />
           ) : (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               {filtered.map((trial, i) => (
                 <motion.div
                   key={trial._id}
@@ -162,29 +160,29 @@ export default function TrialsPage() {
                     setSelected(selected === trial._id ? null : trial._id)
                   }
                   className={cn(
-                    "rounded-xl border p-5 cursor-pointer transition-all hover:shadow-sm",
+                    "rounded-xl border p-5 cursor-pointer transition-all duration-200",
                     selected === trial._id
                       ? "border-primary/40 bg-primary/5"
-                      : "border-border bg-card hover:border-border/80"
+                      : "border-border bg-card hover:border-primary/20 hover:shadow-sm"
                   )}
                 >
                   {/* Phase + Status badges */}
                   <div className="flex items-center gap-2 mb-3">
-                    <span className="rounded-full bg-violet-100 text-violet-700 text-[10px] font-semibold px-2 py-0.5">
+                    <span className="rounded-full bg-violet-100 text-violet-700 text-[10px] font-semibold px-2 py-0.5 border border-violet-200">
                       {trial.phase}
                     </span>
                     <span
                       className={cn(
-                        "rounded-full text-[10px] font-semibold px-2 py-0.5",
+                        "rounded-full text-[10px] font-semibold px-2 py-0.5 border",
                         trial.status === "RECRUITING"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-slate-100 text-slate-600"
+                          ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                          : "bg-secondary text-muted-foreground border-border"
                       )}
                     >
                       {trial.status}
                     </span>
                     {trial.isMockData && (
-                      <span className="ml-auto rounded-full bg-amber-100 text-amber-700 text-[10px] font-semibold px-2 py-0.5">
+                      <span className="ml-auto rounded-full bg-amber-100 text-amber-700 text-[10px] font-semibold px-2 py-0.5 border border-amber-200">
                         DEMO
                       </span>
                     )}
@@ -196,7 +194,7 @@ export default function TrialsPage() {
                   </h3>
 
                   {/* Sponsor */}
-                  <p className="text-xs text-muted-foreground flex items-center gap-1 mb-3">
+                  <p className="text-xs text-muted-foreground/60 flex items-center gap-1 mb-3">
                     <Building className="h-3 w-3" />
                     {trial.sponsor}
                   </p>
@@ -206,7 +204,7 @@ export default function TrialsPage() {
                     {trial.conditions.slice(0, 3).map((c) => (
                       <span
                         key={c}
-                        className="rounded-full bg-secondary text-muted-foreground text-[10px] px-2 py-0.5"
+                        className="rounded-full bg-secondary border border-border text-muted-foreground text-[10px] px-2 py-0.5"
                       >
                         {truncate(c, 30)}
                       </span>
@@ -214,7 +212,7 @@ export default function TrialsPage() {
                   </div>
 
                   {/* Footer */}
-                  <div className="flex items-center justify-between text-xs text-muted-foreground border-t border-border pt-3 mt-auto">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground/50 border-t border-border pt-3 mt-auto">
                     <span className="flex items-center gap-1">
                       <MapPin className="h-3 w-3" />
                       {trial.locations.length > 0
@@ -238,7 +236,7 @@ export default function TrialsPage() {
           initial={{ width: 0, opacity: 0 }}
           animate={{ width: 400, opacity: 1 }}
           exit={{ width: 0, opacity: 0 }}
-          className="border-l border-border bg-card overflow-y-auto shrink-0"
+          className="border-l border-border bg-card shadow-xl overflow-y-auto shrink-0"
         >
           <TrialDetail trial={selectedTrial} onClose={() => setSelected(null)} />
         </motion.aside>
@@ -263,10 +261,10 @@ function TrialDetail({
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="rounded-full bg-violet-100 text-violet-700 text-[10px] font-semibold px-2 py-0.5">
+            <span className="rounded-full bg-violet-100 text-violet-700 text-[10px] font-semibold px-2 py-0.5 border border-violet-200">
               {trial.phase}
             </span>
-            <span className="rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-semibold px-2 py-0.5">
+            <span className="rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-semibold px-2 py-0.5 border border-emerald-200">
               {trial.status}
             </span>
           </div>
@@ -276,7 +274,7 @@ function TrialDetail({
         </div>
         <button
           onClick={onClose}
-          className="rounded-full p-1.5 hover:bg-secondary transition-colors shrink-0"
+          className="rounded-full p-1.5 hover:bg-secondary transition-colors shrink-0 cursor-pointer"
         >
           <XCircle className="h-4 w-4 text-muted-foreground" />
         </button>
@@ -284,22 +282,22 @@ function TrialDetail({
 
       <div className="space-y-2 text-sm text-muted-foreground">
         <p className="flex items-center gap-2">
-          <Building className="h-3.5 w-3.5" />
+          <Building className="h-3.5 w-3.5 shrink-0" />
           {trial.sponsor}
         </p>
         <p className="flex items-center gap-2">
-          <FlaskConical className="h-3.5 w-3.5" />
+          <FlaskConical className="h-3.5 w-3.5 shrink-0" />
           {trial.intervention}
         </p>
         {trial.locations.length > 0 && (
           <p className="flex items-center gap-2">
-            <MapPin className="h-3.5 w-3.5" />
+            <MapPin className="h-3.5 w-3.5 shrink-0" />
             {trial.locations.map((l: any) => `${l.city}, ${l.state}`).join(" · ")}
           </p>
         )}
         {trial.minAge && (
           <p className="flex items-center gap-2">
-            <Info className="h-3.5 w-3.5" />
+            <Info className="h-3.5 w-3.5 shrink-0" />
             Ages {trial.minAge}–{trial.maxAge ?? "no max"} · {trial.sex ?? "All sexes"}
           </p>
         )}
@@ -315,14 +313,14 @@ function TrialDetail({
         <div className="space-y-4">
           {inclusions.length > 0 && (
             <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-2">
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60 mb-2">
                 Inclusion Criteria ({inclusions.length})
               </p>
               <div className="space-y-1.5">
                 {inclusions.map((c) => (
-                  <div key={c._id} className="flex gap-2 text-sm">
+                  <div key={c._id} className="flex gap-2 text-sm rounded-lg bg-emerald-50 border border-emerald-200 p-2.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span className="text-foreground leading-snug">{c.rawText}</span>
+                    <span className="text-foreground/80 leading-snug">{c.rawText}</span>
                   </div>
                 ))}
               </div>
@@ -330,14 +328,14 @@ function TrialDetail({
           )}
           {exclusions.length > 0 && (
             <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-2">
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground/60 mb-2">
                 Exclusion Criteria ({exclusions.length})
               </p>
               <div className="space-y-1.5">
                 {exclusions.map((c) => (
-                  <div key={c._id} className="flex gap-2 text-sm">
-                    <XCircle className="h-4 w-4 text-red-400 shrink-0 mt-0.5" />
-                    <span className="text-foreground leading-snug">{c.rawText}</span>
+                  <div key={c._id} className="flex gap-2 text-sm rounded-lg bg-red-50 border border-red-200 p-2.5">
+                    <XCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+                    <span className="text-foreground/80 leading-snug">{c.rawText}</span>
                   </div>
                 ))}
               </div>
@@ -351,7 +349,7 @@ function TrialDetail({
           href={`https://clinicaltrials.gov/study/${trial.nctId}`}
           target="_blank"
           rel="noreferrer"
-          className="flex items-center justify-center gap-2 rounded-lg border border-border py-2.5 text-sm font-medium text-foreground hover:bg-secondary transition-colors"
+          className="flex items-center justify-center gap-2 rounded-lg border border-border bg-background py-2.5 text-sm font-medium text-foreground hover:bg-secondary transition-all duration-200"
         >
           <ChevronRight className="h-4 w-4" />
           View on ClinicalTrials.gov
@@ -364,8 +362,8 @@ function TrialDetail({
 function EmptyState() {
   return (
     <div className="flex flex-col items-center justify-center h-64 text-center">
-      <div className="rounded-full bg-secondary p-4 mb-3">
-        <FlaskConical className="h-8 w-8 text-muted-foreground/50" />
+      <div className="rounded-full bg-secondary border border-border p-4 mb-3">
+        <FlaskConical className="h-8 w-8 text-muted-foreground/30" />
       </div>
       <p className="font-medium text-foreground">No trials yet</p>
       <p className="text-sm text-muted-foreground mt-1">
