@@ -30,7 +30,7 @@ function Logo() {
 
 export function Navbar() {
   return (
-    <div className="fixed top-0 left-0 right-0 z-50 flex justify-center pt-10 px-6">
+    <div className="absolute top-0 left-0 right-0 z-50 flex justify-center pt-16 px-6">
       {/* Transparent floating bar — no background, no border */}
       <div className="w-full max-w-5xl flex items-center justify-between px-0 py-0">
 

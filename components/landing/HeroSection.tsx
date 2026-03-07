@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { Navbar } from "@/components/landing/Navbar";
 import {
   Search,
   Microscope,
@@ -56,32 +57,30 @@ const doctorCard = {
 
 export function HeroSection() {
   return (
-    /*
-     * Outer shell: full-viewport #DFE2E9 background.
-     * The white border is a pure pointer-events-none overlay — it does NOT
-     * constrain or resize any content beneath it.
-     */
     <div className="relative min-h-screen bg-[#DFE2E9]">
 
-      {/* ── WHITE BORDER OVERLAY — sits on top, inset 20px from every edge ── */}
+      {/* ── WHITE BORDER OVERLAY — absolute inside hero only ── */}
       <div
         aria-hidden
-        className="pointer-events-none fixed inset-5 z-40 rounded-2xl border-[6px] border-white"
+        className="pointer-events-none absolute inset-5 z-40 rounded-2xl border-[6px] border-white"
       />
+
+      {/* ── Navbar lives here so it's scoped to the hero ── */}
+      <Navbar />
 
       <section className="relative min-h-screen overflow-hidden bg-[#DFE2E9] flex flex-col">
 
       {/* ── ribbon image — full height of hero, right-aligned ── */}
       <div
         aria-hidden
-        className="pointer-events-none absolute right-0 top-0 w-[58%] h-full"
+        className="pointer-events-none absolute right-[5%] top-0 w-[62%] h-full"
       >
         <Image
           src="/hero-ribbon.png"
           alt=""
           fill
           priority
-          className="object-cover object-left-top"
+          className="object-cover object-left-top scale-125"
           sizes="58vw"
         />
       </div>
